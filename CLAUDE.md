@@ -1,6 +1,6 @@
 # RustyNail
 
-Cloud firewall: Rust eBPF data plane and agent, Rust (Axum) console with a React UI and PostgreSQL. Status: M0 to M3 built (node agent, Docker labs, console backend with enrollment, rollout and commit-confirm, web UI; M3 browser tests pass); committed on branch `m0-m3`; eBPF data plane kept for now (owner, 8 December 2026); owner review of `docs/HANDOFF.md` outstanding.
+Cloud firewall: Rust eBPF data plane and agent, Rust (Axum) console with a React UI and PostgreSQL. Status: M0 to M3 built (node agent, Docker labs, console backend with enrollment, rollout and commit-confirm, web UI; M3 browser tests pass); committed on `main`; eBPF data plane kept for now (owner, 8 December 2026); owner review of `docs/HANDOFF.md` outstanding.
 
 Read before changing anything:
 

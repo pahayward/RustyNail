@@ -52,7 +52,7 @@ flowchart LR
 
 **Policy** is TOML (or JSON): zones (interfaces or subnets), masquerade and port forwards, ordered rules, and settings such as timeouts, rate limits and admin source addresses. `rustynail-agent check` and the console's packet simulator show what a policy will do before it is deployed.
 
-**State.** Working: M0 to M3 (IPv4, console, web UI), tested in Docker labs. Not yet built: IPv6 forwarding, cloud images and Terraform (M4), and domain filtering (M5). On the lab machine's benchmarks, nftables with sets matches or beats the eBPF data plane; whether to keep eBPF is an open decision (see [docs/DESIGN-NOTES.md](docs/DESIGN-NOTES.md#rule-count-benchmark-2-december-2026)).
+**State.** Working: M0 to M3 (IPv4, console, web UI), tested in Docker labs. Not yet built: IPv6 forwarding, cloud images and Terraform (M4), and domain filtering (M5). On the lab machine's benchmarks, nftables with sets matches or beats the eBPF data plane; the owner has chosen to keep eBPF for now (see [docs/DESIGN-NOTES.md](docs/DESIGN-NOTES.md#rule-count-benchmark-2-december-2026)).
 
 ## Layout
 

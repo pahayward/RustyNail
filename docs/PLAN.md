@@ -10,6 +10,13 @@ Development moved from a Windows machine to a Debian machine. Only these points 
 - The development container is now optional, because Debian can build natively.
 - Added which Debian releases meet the kernel minimum.
 
+### Owner's decisions after the plan review (1 December 2026)
+
+- **M0 adds two experiments.** (a) A benchmark of an nftables-only firewall against the eBPF + nftables design, on the same lab. (b) A spike using kernel conntrack as the only flow state: TC ingress classifies new flows, nftables stores the result with `ct mark`, and later packets are matched by their conntrack entry. If (b) works, it would replace the eBPF flow and tuple maps. Report both to the owner before M1; the flow-tracking design changes only with the owner's approval.
+- **Domain filtering moves to the last milestone** (now M5). The console and the deployment work come first.
+- **Testing is Docker only for now.** The lab is client, node and server containers, each in its own network namespace, joined by internal Docker networks. The node container never uses host networking on the development machine. Production host-network mode (and so Docker's `DOCKER-USER` interaction) stays untested for now; the owner will decide when to add a test for it. Cloud testing comes later.
+- **Packaging is Docker only.** No native packages for now.
+
 Risks found after approval are in [DESIGN-NOTES.md](DESIGN-NOTES.md#hazards-found-after-approval). They add implementation requirements.
 
 ## Context
@@ -119,22 +126,24 @@ docs/            architecture, operations, limitations
 
 | # | Delivers | Done when |
 |---|---|---|
-| M0 | Toolchain, workspace, kernel spike | A counting eBPF program runs in a namespace lab; confirmed on the target kernel: tcx link pinning and replacement, NFQUEUE, reassembled fragments keep the mark, BPF test-run. Crate versions pinned. |
+| M0 | Toolchain, workspace, kernel spike, Docker lab | A counting eBPF program runs in the Docker lab; confirmed on the target kernel: tcx link pinning and replacement, NFQUEUE, reassembled fragments keep the mark, BPF test-run. nftables-only benchmark and conntrack-state spike reported to the owner. Crate versions pinned. |
 | M1 | Working firewall from a local policy file: flows, classifier, NAT, guard, counters, CLI | Lab tests pass for allow/deny/reject, NAT, port forward, ICMP errors, fragments, reload and restart |
-| M2 | Domain filtering | TLS (including split ClientHello), HTTP and DNS tests pass, plus evasion cases |
-| M3 | Console backend: database, auth, roles, audit, enrollment, sync, rollout, stats | Two lab nodes enroll, receive policy, roll back a bad one; read-only user gets 403 on every change route |
-| M4 | Web UI | All pages work against the lab in a browser, as admin and as read-only |
-| M5 | IPv6, images, bootstrap, Terraform, benchmarks, docs | Clean install on a fresh cloud VM; benchmark report |
+| M2 | Console backend: database, auth, roles, audit, enrollment, sync, rollout, stats | Two lab nodes enroll, receive policy, roll back a bad one; read-only user gets 403 on every change route |
+| M3 | Web UI | All pages work against the lab in a browser, as admin and as read-only |
+| M4 | IPv6, images, bootstrap, Terraform, benchmarks, docs | Clean install on a fresh cloud VM; benchmark report |
+| M5 | Domain filtering | TLS (including split ClientHello), HTTP and DNS tests pass, plus evasion cases |
 
-IPv6 addresses are in the data structures from the start; IPv6 forwarding is dropped until M5.
+IPv6 addresses are in the data structures from the start; IPv6 forwarding is dropped until M4.
+
+Milestones were renumbered on 1 December 2026: domain filtering was M2 and is now M5.
 
 If M0 findings contradict this design, report them to the owner before changing direction. Commit only when the owner asks.
 
 ## Verification
 - **Unit and property tests:** policy compiler; eBPF classifier compared with the reference evaluator on random policies and packets.
 - **Fuzzing:** `cargo-fuzz` on all parsers.
-- **End-to-end lab:** client → node → server network namespaces, driven by one command; also run in CI on Ubuntu 24.04.
-- **Performance** (`iperf3`, `netperf` connection rate, `pktgen`), compared with plain Linux forwarding on the same host. Targets, to be measured: at least 90% of baseline packet rate on established flows; no RustyNail-caused drops at rates the baseline sustains; no loss on still-allowed established flows during reload or agent restart. Namespace results catch regressions; real figures need cloud VMs. Ask the owner before creating anything billable.
+- **End-to-end lab:** client → node → server Docker containers, each in its own network namespace, joined by internal Docker networks and driven by one command; also run in CI on Ubuntu 24.04. The node container gets `NET_ADMIN`, `BPF`, `PERFMON`, a bpffs mount and forwarding enabled by `--sysctl`; client and server route through it. Never host networking on the development machine.
+- **Performance** (`iperf3`, `netperf` connection rate, `pktgen`), compared with plain Linux forwarding on the same host, with conntrack and NAT enabled in the baseline. Lab numbers over veth only catch regressions. Targets, to be measured: at least 90% of baseline packet rate on established flows; no RustyNail-caused drops at rates the baseline sustains; no loss on still-allowed established flows during reload or agent restart. Namespace results catch regressions; real figures need cloud VMs. Ask the owner before creating anything billable.
 
 ## Known limits
 - Needs a VM-based Docker host with host networking. Serverless container services (Fargate, Cloud Run, Container Apps) cannot act as a gateway.
@@ -142,3 +151,4 @@ If M0 findings contradict this design, report them to the owner before changing 
 - Domain filtering: encrypted ClientHello hides the real name; a hostile client can send a false one (strict mode narrows this); only the first HTTP request on a connection is checked; the TCP handshake completes before the name is known; while the agent is down, new domain-filtered connections wait.
 - DNS rules only see DNS that passes through the node. Cloud-provided resolvers usually bypass it.
 - Each node is a single point of failure until failover is added.
+- Production host-network mode, including Docker's `DOCKER-USER` interaction, is not tested yet; the lab gives the node its own network namespace.

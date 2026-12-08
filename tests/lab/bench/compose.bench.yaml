@@ -1,0 +1,9 @@
+# Override for bench.sh: run the node with a static nftables ruleset instead of the agent.
+services:
+  node:
+    volumes:
+      - ./bench:/bench:ro
+    command:
+      - nft -f "$BENCH_NFT" && exec sleep infinity
+    environment:
+      BENCH_NFT: ${BENCH_NFT:-/bench/baseline.nft}

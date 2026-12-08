@@ -1,0 +1,66 @@
+# One-command lab: client -> node -> server, each container in its own
+# network namespace. The node never uses host networking here.
+name: rustynail-lab
+
+networks:
+  lan:
+    internal: true
+    ipam:
+      config: [{ subnet: 10.10.0.0/24 }]
+  wan:
+    internal: true
+    ipam:
+      config: [{ subnet: 10.20.0.0/24 }]
+
+services:
+  node:
+    image: rustynail-node:lab
+    cap_add: [NET_ADMIN, BPF, PERFMON]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv4.conf.all.rp_filter: "1"
+      # Keep kernel conntrack (used for NAT) longer than RustyNail's own timeouts.
+      net.netfilter.nf_conntrack_tcp_timeout_established: "86700"
+      net.netfilter.nf_conntrack_udp_timeout_stream: "240"
+    environment:
+      RUSTYNAIL_PIN_DIR: /run/rustynail/bpf/rustynail-lab/node
+      RUST_LOG: info
+    volumes:
+      # Outside /sys: Docker's default AppArmor profile denies writes under /sys/fs.
+      - /sys/fs/bpf:/run/rustynail/bpf
+      - ./policies:/policies:ro
+    # The loop stands in for a supervisor so tests can kill and restart the
+    # agent without destroying the container's network namespace.
+    # Creating /tmp/hold pauses restarts.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while :; do
+          if [ -e /tmp/hold ]; then sleep 0.2; continue; fi
+          rustynail-agent run --policy /policies/basic.toml --events all
+          sleep 0.5
+        done
+    networks:
+      lan: { ipv4_address: 10.10.0.2 }
+      wan: { ipv4_address: 10.20.0.2 }
+
+  client:
+    image: rustynail-labhost:lab
+    cap_add: [NET_ADMIN, NET_RAW]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - ip route replace default via 10.10.0.2 && exec python3 /usr/local/bin/peer.py 9000
+    networks:
+      lan: { ipv4_address: 10.10.0.10 }
+
+  server:
+    image: rustynail-labhost:lab
+    cap_add: [NET_ADMIN, NET_RAW]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ip route replace 10.10.0.0/24 via 10.20.0.2
+        iperf3 -s -D
+        exec python3 /usr/local/bin/peer.py 9000 22 23 80
+    networks:
+      wan: { ipv4_address: 10.20.0.10 }

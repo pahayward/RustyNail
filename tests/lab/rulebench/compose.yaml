@@ -1,0 +1,31 @@
+# Rule-count benchmark: client -> node -> server. Own project and networks.
+name: rustynail-rulebench
+networks:
+  lan: { internal: true, ipam: { config: [{ subnet: 10.60.0.0/24 }] } }
+  wan: { internal: true, ipam: { config: [{ subnet: 10.70.0.0/24 }] } }
+services:
+  node:
+    image: rustynail-node:lab
+    cap_add: [NET_ADMIN, BPF, PERFMON]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.netfilter.nf_conntrack_tcp_timeout_established: "86700"
+    environment: { RUSTYNAIL_PIN_DIR: /run/rustynail/bpf/rustynail-rulebench/node }
+    volumes: ["/sys/fs/bpf:/run/rustynail/bpf", "./gen:/gen:ro"]
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["${NODE_CMD:-exec sleep infinity}"]
+    networks: { lan: { ipv4_address: 10.60.0.2 }, wan: { ipv4_address: 10.70.0.2 } }
+  client:
+    image: rustynail-labhost:lab
+    cap_add: [NET_ADMIN, NET_RAW]
+    volumes: ["./gen:/gen:ro"]
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ip route replace default via 10.60.0.2 && exec sleep infinity"]
+    networks: { lan: { ipv4_address: 10.60.0.10 } }
+  server:
+    image: rustynail-labhost:lab
+    cap_add: [NET_ADMIN]
+    entrypoint: ["/bin/sh", "-c"]
+    # A bound UDP port, so no ICMP errors come back.
+    command: ["iperf3 -s -D; exec python3 -c \"import socket,time; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(('',9999)); time.sleep(1e9)\""]
+    networks: { wan: { ipv4_address: 10.70.0.10 } }

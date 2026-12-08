@@ -1,0 +1,64 @@
+# Lab policy: client network "lan" (10.40.0.0/24) reaches "wan" (10.50.0.0/24)
+# through the node, with masquerade. One port forward from wan to the client.
+
+[settings]
+admin_sources = ["10.40.0.0/24"]
+
+[[zone]]
+name = "lan"
+subnets = ["10.40.0.0/24"]
+
+[[zone]]
+name = "wan"
+subnets = ["10.50.0.0/24"]
+
+[[masquerade]]
+out_zone = "wan"
+sources = ["10.40.0.0/24"]
+
+[[port_forward]]
+in_zone = "wan"
+proto = "tcp"
+port = 8080
+to = "10.40.0.10"
+to_port = 9000
+
+[[rule]]
+id = 10
+name = "no telnet"
+action = "reject"
+proto = "tcp"
+dport = ["23"]
+
+[[rule]]
+id = 20
+name = "lan to wan web and peer"
+action = "allow"
+in_zone = ["lan"]
+out_zone = ["wan"]
+proto = "tcp"
+dport = ["80", "443", "5201", "9000"]
+
+[[rule]]
+id = 30
+name = "lan to wan udp"
+action = "allow"
+in_zone = ["lan"]
+out_zone = ["wan"]
+proto = "udp"
+
+[[rule]]
+id = 40
+name = "ping out"
+action = "allow"
+in_zone = ["lan"]
+out_zone = ["wan"]
+proto = "icmp"
+
+[[rule]]
+id = 50
+name = "lan can ping the node"
+action = "allow"
+in_zone = ["lan"]
+out_zone = ["node"]
+proto = "icmp"

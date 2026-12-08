@@ -1,0 +1,39 @@
+[package]
+name = "rustynail-console"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustynail-common = { path = "../common" }
+rustynail-policy = { path = "../policy" }
+rustynail-proto = { path = "../proto" }
+anyhow = { workspace = true }
+argon2 = { workspace = true }
+axum = { workspace = true }
+axum-server = { workspace = true }
+chrono = { workspace = true }
+clap = { workspace = true }
+data-encoding = { workspace = true }
+env_logger = { workspace = true }
+ipnet = { workspace = true }
+log = { workspace = true }
+rcgen = { workspace = true }
+ring = { workspace = true }
+rust-embed = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+similar = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+tokio-util = { workspace = true }
+toml = { workspace = true }
+tonic = { workspace = true }
+time = { workspace = true }
+tower = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+http-body-util = "=0.1.3"

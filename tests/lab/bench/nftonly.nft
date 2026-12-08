@@ -1,0 +1,22 @@
+# nftables-only firewall equivalent to policies/basic.toml (forwarding part).
+flush ruleset
+table inet bench {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    ip daddr 10.20.0.2 tcp dport 8080 dnat ip to 10.10.0.10:9000
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr 10.10.0.0/24 ip daddr 10.20.0.0/24 masquerade
+  }
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    ct state established,related accept
+    ct state invalid drop
+    tcp dport 23 reject with tcp reset
+    ip saddr 10.10.0.0/24 ip daddr 10.20.0.0/24 tcp dport { 80, 443, 5201, 9000 } ct state new accept
+    ip saddr 10.10.0.0/24 ip daddr 10.20.0.0/24 meta l4proto udp accept
+    ip saddr 10.10.0.0/24 ip daddr 10.20.0.0/24 meta l4proto icmp accept
+    ct status dnat accept
+  }
+}

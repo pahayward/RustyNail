@@ -1,0 +1,13 @@
+[package]
+name = "rustynail-ebpf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustynail-common = { path = "../common" }
+aya-ebpf = { workspace = true }
+
+[[bin]]
+name = "rustynail"
+path = "src/main.rs"

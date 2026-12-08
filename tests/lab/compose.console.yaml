@@ -1,0 +1,123 @@
+# M2 lab: console + PostgreSQL + two firewall nodes, all on internal Docker
+# networks. node1 sits between client (lan) and server (wan); node2 guards its
+# own lan2. Nodes reach the console over mgmt, dialling out.
+name: rustynail-m2
+
+networks:
+  mgmt:
+    internal: true
+    ipam:
+      config: [{ subnet: 10.30.0.0/24 }]
+  lan:
+    internal: true
+    ipam:
+      config: [{ subnet: 10.40.0.0/24 }]
+  wan:
+    internal: true
+    ipam:
+      config: [{ subnet: 10.50.0.0/24 }]
+  # The only non-internal network: lets the host (or, with UI_BIND=0.0.0.0,
+  # the LAN) reach the console's HTTPS UI. Only the console is on it.
+  ui: {}
+  lan2:
+    internal: true
+    ipam:
+      config: [{ subnet: 10.41.0.0/24 }]
+
+x-node: &node
+  image: rustynail-node:lab
+  cap_add: [NET_ADMIN, BPF, PERFMON]
+  sysctls:
+    net.ipv4.ip_forward: "1"
+    net.ipv4.conf.all.rp_filter: "1"
+    net.netfilter.nf_conntrack_tcp_timeout_established: "86700"
+    net.netfilter.nf_conntrack_udp_timeout_stream: "240"
+  # Restart loop as in the M1 lab: /tmp/hold pauses restarts.
+  entrypoint: ["/bin/sh", "-c"]
+  command:
+    - |
+      while :; do
+        if [ -e /tmp/hold ]; then sleep 0.2; continue; fi
+        rustynail-agent run --console 10.30.0.5:8444 --events none
+        sleep 0.5
+      done
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rustynail
+      POSTGRES_PASSWORD: lab-db-password
+      POSTGRES_DB: rustynail
+    tmpfs: [/var/lib/postgresql/data]
+    networks:
+      mgmt: { ipv4_address: 10.30.0.3 }
+
+  console:
+    image: rustynail-console:lab
+    environment:
+      RUSTYNAIL_DATABASE_URL: postgres://rustynail:lab-db-password@10.30.0.3/rustynail
+      RUSTYNAIL_SECRET: lab-deployment-secret-not-for-production
+      RUSTYNAIL_HTTPS_NAMES: localhost,127.0.0.1,10.30.0.5
+      RUST_LOG: info
+    tmpfs: ["/var/lib/rustynail-console:mode=1777"]
+    depends_on: [db]
+    ports:
+      - "${UI_BIND:-127.0.0.1}:${UI_PORT:-8443}:8443"
+    networks:
+      mgmt: { ipv4_address: 10.30.0.5 }
+      ui: {}
+
+  node1:
+    <<: *node
+    hostname: node1
+    environment:
+      RUSTYNAIL_PIN_DIR: /run/rustynail/bpf/rustynail-m2/node1
+      RUSTYNAIL_JOIN_TOKEN: ${NODE1_TOKEN:-}
+      RUST_LOG: info
+    volumes:
+      - /sys/fs/bpf:/run/rustynail/bpf
+    networks:
+      mgmt: { ipv4_address: 10.30.0.11 }
+      lan: { ipv4_address: 10.40.0.2 }
+      wan: { ipv4_address: 10.50.0.2 }
+
+  node2:
+    <<: *node
+    hostname: node2
+    environment:
+      RUSTYNAIL_PIN_DIR: /run/rustynail/bpf/rustynail-m2/node2
+      RUSTYNAIL_JOIN_TOKEN: ${NODE2_TOKEN:-}
+      RUST_LOG: info
+    volumes:
+      - /sys/fs/bpf:/run/rustynail/bpf
+    networks:
+      mgmt: { ipv4_address: 10.30.0.12 }
+      lan2: { ipv4_address: 10.41.0.2 }
+
+  # Runs api.py against the console.
+  driver:
+    image: rustynail-labhost:lab
+    entrypoint: ["sleep", "infinity"]
+    networks:
+      mgmt: { ipv4_address: 10.30.0.20 }
+
+  client:
+    image: rustynail-labhost:lab
+    cap_add: [NET_ADMIN, NET_RAW]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - ip route replace default via 10.40.0.2 && exec python3 /usr/local/bin/peer.py 9000
+    networks:
+      lan: { ipv4_address: 10.40.0.10 }
+
+  server:
+    image: rustynail-labhost:lab
+    cap_add: [NET_ADMIN, NET_RAW]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ip route replace 10.40.0.0/24 via 10.50.0.2
+        exec python3 /usr/local/bin/peer.py 9000 22 23 25 80
+    networks:
+      wan: { ipv4_address: 10.50.0.10 }

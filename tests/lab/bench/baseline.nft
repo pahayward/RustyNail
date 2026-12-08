@@ -1,0 +1,12 @@
+# Baseline: plain Linux forwarding with conntrack and NAT, no filtering.
+flush ruleset
+table inet bench {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr 10.10.0.0/24 oifname != "lo" ip daddr 10.20.0.0/24 masquerade
+  }
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    ct state invalid drop
+  }
+}

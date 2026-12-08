@@ -1,0 +1,76 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/common",
+    "crates/ebpf",
+    "crates/policy",
+    "crates/proto",
+    "crates/agent",
+    "crates/console",
+]
+# The eBPF crate is built by crates/agent/build.rs with the pinned nightly toolchain.
+default-members = [
+    "crates/common",
+    "crates/policy",
+    "crates/proto",
+    "crates/agent",
+    "crates/console",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+aya = { version = "=0.16.0", default-features = false }
+aya-build = { version = "=0.2.1", default-features = false }
+aya-ebpf = { version = "=0.3.0", default-features = false }
+anyhow = "=1.0.105"
+cargo_metadata = { version = "=0.23.1", default-features = false }
+clap = { version = "=4.6.10", features = ["derive", "env"] }
+libc = "=0.2.191"
+log = "=0.4.35"
+env_logger = { version = "=0.11.12", default-features = false, features = ["auto-color", "humantime"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+toml = "=1.2.3"
+ipnet = { version = "=2.12.3", features = ["serde"] }
+proptest = "=1.12.0"
+# M2: console and node <-> console protocol. One crypto provider everywhere: ring.
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "fs"] }
+tokio-stream = { version = "=0.1.19", features = ["net"] }
+tokio-util = "=0.7.20"
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "logging", "tls12"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tonic = { version = "=0.14.9", default-features = false, features = ["transport", "codegen", "router", "tls-ring"] }
+tonic-prost = "=0.14.9"
+tonic-prost-build = "=0.14.9"
+prost = "=0.14.6"
+protoc-bin-vendored = "=3.3.0"
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring", "x509-parser"] }
+time = "=0.3.55"
+ring = "=0.17.14"
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "original-uri"] }
+axum-server = { version = "=0.9.2", features = ["tls-rustls-ring"] }
+tower = { version = "=0.5.3", features = ["util"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki", "migrate", "macros", "derive", "uuid", "chrono", "json"] }
+argon2 = "=0.6.0"
+data-encoding = "=2.11.1"
+uuid = { version = "=1.29.3", features = ["v4", "serde"] }
+chrono = { version = "=0.4.45", default-features = false, features = ["clock", "serde", "std"] }
+similar = "=3.2.1"
+rust-embed = { version = "=8.14.0", features = ["include-exclude"] }
+
+[profile.release.package.rustynail-ebpf]
+debug = 2
+codegen-units = 1
+
+# Password hashing is far too slow unoptimised (tests sign in many times).
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.release]
+lto = "thin"

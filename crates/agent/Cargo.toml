@@ -1,0 +1,37 @@
+[package]
+name = "rustynail-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustynail-common = { path = "../common", features = ["user"] }
+rustynail-policy = { path = "../policy" }
+aya = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+libc = { workspace = true }
+log = { workspace = true }
+env_logger = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ipnet = { workspace = true }
+rustynail-proto = { path = "../proto" }
+data-encoding = { workspace = true }
+rcgen = { workspace = true }
+rustls = { workspace = true }
+tokio = { workspace = true }
+tokio-rustls = { workspace = true }
+tokio-stream = { workspace = true }
+tonic = { workspace = true }
+
+[build-dependencies]
+anyhow = { workspace = true }
+aya-build = { workspace = true }
+cargo_metadata = { workspace = true }
+# Declared so cargo rebuilds the agent when the eBPF crate changes; built by build.rs.
+rustynail-ebpf = { path = "../ebpf" }
+
+[[bin]]
+name = "rustynail-agent"
+path = "src/main.rs"

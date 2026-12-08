@@ -1,0 +1,16 @@
+[package]
+name = "rustynail-common"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+# Userspace: implement aya::Pod so the types can be stored in maps.
+user = ["dep:aya"]
+
+[dependencies]
+aya = { workspace = true, optional = true }
+
+[lib]
+path = "src/lib.rs"

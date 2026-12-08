@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package rustynail.v1;
+
+// Called without a client certificate: the join token authorises it.
+service Enrollment {
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+}
+
+// Every call needs the node's client certificate (issued by Enroll or Renew).
+service Node {
+  // Long-lived stream: the node reports, the console pushes policy.
+  rpc Session(stream NodeMessage) returns (stream ConsoleMessage);
+  // Commit-confirm. The node calls this over a NEW connection after applying a
+  // policy, so a policy that breaks the path to the console cannot confirm
+  // itself over the connection that existed before it.
+  rpc Confirm(ConfirmRequest) returns (ConfirmResponse);
+  // Certificate rotation with a fresh key.
+  rpc Renew(RenewRequest) returns (RenewResponse);
+}
+
+message EnrollRequest {
+  string token = 1;
+  string csr_pem = 2;
+  string hostname = 3;
+  string agent_version = 4;
+}
+
+message EnrollResponse {
+  string node_id = 1;
+  string cert_pem = 2;
+  string ca_pem = 3;
+  uint64 not_after_unix = 4;
+}
+
+message RenewRequest {
+  string csr_pem = 1;
+}
+
+message RenewResponse {
+  string cert_pem = 1;
+  uint64 not_after_unix = 2;
+}
+
+message ConfirmRequest {
+  uint64 version_id = 1;
+  string hash = 2;
+}
+
+message ConfirmResponse {
+  bool ok = 1;
+  string reason = 2;
+}
+
+message NodeMessage {
+  oneof msg {
+    Hello hello = 1;
+    ApplyResult apply_result = 2;
+    StatsBatch stats = 3;
+    EventBatch events = 4;
+    Heartbeat heartbeat = 5;
+  }
+}
+
+message ConsoleMessage {
+  oneof msg {
+    PolicyUpdate policy = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+message Hello {
+  string hostname = 1;
+  string agent_version = 2;
+  // Policy the node is enforcing now: console version (0 = not from the
+  // console) and sha256 of its canonical JSON ("" = no policy).
+  uint64 active_version_id = 3;
+  string active_hash = 4;
+  repeated Interface interfaces = 5;
+  // Outcome of the last console policy the node tried, so a policy that was
+  // rolled back is not pushed again after a reconnect.
+  ApplyResult last_result = 6;
+}
+
+message Interface {
+  string name = 1;
+  repeated string addrs = 2;
+  string zone = 3;
+}
+
+message PolicyUpdate {
+  uint64 version_id = 1;
+  // sha256 (hex) of policy_json.
+  string hash = 2;
+  // The policy crate's canonical JSON form.
+  string policy_json = 3;
+  uint32 confirm_timeout_secs = 4;
+}
+
+enum ApplyStatus {
+  APPLY_STATUS_UNSPECIFIED = 0;
+  APPLY_STATUS_APPLIED = 1;
+  APPLY_STATUS_CONFIRMED = 2;
+  APPLY_STATUS_FAILED = 3;
+  APPLY_STATUS_ROLLED_BACK = 4;
+}
+
+message ApplyResult {
+  uint64 version_id = 1;
+  string hash = 2;
+  ApplyStatus status = 3;
+  string error = 4;
+  // What the node enforces after this step.
+  uint64 active_version_id = 5;
+  string active_hash = 6;
+}
+
+message Counter {
+  string name = 1;
+  uint64 value = 2;
+}
+
+message RuleHits {
+  uint32 rule_id = 1;
+  uint64 hits = 2;
+}
+
+// Counter and rule values are increments since the previous batch.
+message StatsBatch {
+  uint64 unix_time = 1;
+  repeated Counter counters = 2;
+  repeated RuleHits rules = 3;
+  // Gauges.
+  uint32 flows_established = 4;
+  uint32 flows_half_open = 5;
+  uint32 capacity_established = 6;
+  uint32 capacity_half_open = 7;
+}
+
+message Event {
+  uint64 unix_ms = 1;
+  string kind = 2;    // drop, reject
+  string reason = 3;  // counter name, e.g. blocked_default_deny
+  uint32 rule_id = 4;
+  string ifname = 5;
+  string proto = 6;
+  string src = 7;
+  string dst = 8;
+  uint32 sport = 9;
+  uint32 dport = 10;
+}
+
+message EventBatch {
+  repeated Event events = 1;
+  // Events the node did not send (rate cap or full queue).
+  uint64 suppressed = 2;
+}
+
+message Heartbeat {
+  uint64 unix_time = 1;
+}

@@ -18,6 +18,7 @@ variables:
 steps:
 - script: |
     set -eu
+    "$(Build.SourcesDirectory)/ci/banner.sh" "Install Rust"
     # The pinned toolchain from rust-toolchain.toml, plus the nightly the eBPF crate builds with.
     tc=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
     rustup toolchain install "$tc" --profile minimal -c clippy,rustfmt
@@ -26,6 +27,7 @@ steps:
 
 # Some exciting news about your environment 
 - script: |
+    "$(Build.SourcesDirectory)/ci/banner.sh" "Agent info"
     cat /etc/os-release
     which cargo rustup clang docker pwsh
     df -h .
@@ -33,6 +35,7 @@ steps:
 
 - script: |
     set -eu
+    "$(Build.SourcesDirectory)/ci/banner.sh" "Install bpf-linker"
     mkdir -p "$HOME/.local/bin"
     curl -sSfLo /tmp/bpf-linker.tar.zst \
       "https://github.com/aya-rs/bpf-linker/releases/download/$(BPF_LINKER_VERSION)/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
@@ -47,7 +50,11 @@ steps:
   displayName: Install Node
 
 # The console embeds web/dist, which is not committed.
-- script: npm ci && npm run build
+- script: |
+    set -eu
+    "$(Build.SourcesDirectory)/ci/banner.sh" "Build web UI"
+    npm ci
+    npm run build
   workingDirectory: web
   displayName: Build web UI
 
@@ -57,14 +64,26 @@ steps:
 #    path: $(Build.SourcesDirectory)/target
 #  displayName: Cache target dir
 
-- script: cargo fmt --all -- --check
+- script: |
+    set -eu
+    "$(Build.SourcesDirectory)/ci/banner.sh" "Format check"
+    cargo fmt --all -- --check
   displayName: Format check
 
-- script: cargo clippy --all-targets --all-features -- -D warnings
+- script: |
+    set -eu
+    "$(Build.SourcesDirectory)/ci/banner.sh" "Clippy"
+    cargo clippy --all-targets --all-features -- -D warnings
   displayName: Clippy
 
-- script: cargo build --release --locked
+- script: |
+    set -eu
+    "$(Build.SourcesDirectory)/ci/banner.sh" "Build"
+    cargo build --release --locked
   displayName: Build
 
-- script: cargo test --release --locked
+- script: |
+    set -eu
+    "$(Build.SourcesDirectory)/ci/banner.sh" "Test"
+    cargo test --release --locked
   displayName: Test

@@ -66,7 +66,10 @@ mod tests {
     fn embeds_the_built_ui() {
         let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist/index.html");
         if built.exists() {
-            assert!(super::Assets::get("index.html").is_some(), "web/dist exists but is not embedded");
+            assert!(
+                super::Assets::get("index.html").is_some(),
+                "web/dist exists but is not embedded"
+            );
             let r = super::serve("/some/deep/link");
             assert_eq!(r.headers()["content-type"], "text/html; charset=utf-8");
         }

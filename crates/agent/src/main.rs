@@ -166,7 +166,9 @@ fn real_main(cli: Cli) -> Result<()> {
         Cmd::Enroll { console, token } => {
             let _ = rustls::crypto::ring::default_provider().install_default();
             fs::create_dir_all(&cli.state_dir)?;
-            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
             let id = rt.block_on(console::enroll(&cli.state_dir, &with_port(&console), &token))?;
             println!("enrolled as node {id}; restart the daemon (or it connects on its next start)");
             Ok(())
@@ -195,7 +197,11 @@ fn real_main(cli: Cli) -> Result<()> {
 }
 
 fn with_port(addr: &str) -> String {
-    if addr.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) && !addr.ends_with(']') {
+    if addr
+        .rsplit_once(':')
+        .is_some_and(|(_, p)| p.parse::<u16>().is_ok())
+        && !addr.ends_with(']')
+    {
         addr.to_string()
     } else {
         format!("{addr}:8444")
@@ -391,7 +397,10 @@ fn run(
                             write_atomic(&policy_file, text.as_bytes())?;
                             policy_mtime = mtime(&policy_file);
                             write_status(&status_file, text_hash(&text), Ok(g))?;
-                            info!("console policy applied (generation {g}, {} rules)", policy.rules.len());
+                            info!(
+                                "console policy applied (generation {g}, {} rules)",
+                                policy.rules.len()
+                            );
                             let _ = reply.send(Ok(()));
                         }
                         Err(e) => {

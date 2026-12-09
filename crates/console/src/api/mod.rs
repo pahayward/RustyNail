@@ -240,7 +240,11 @@ pub fn client_ip(req: &Request) -> String {
 }
 
 async fn access(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
-    let Some(path) = req.extensions().get::<MatchedPath>().map(|p| p.as_str().to_string()) else {
+    let Some(path) = req
+        .extensions()
+        .get::<MatchedPath>()
+        .map(|p| p.as_str().to_string())
+    else {
         return next.run(req).await; // unmatched: 404 from the fallback
     };
     let Some(acc) = access_for(req.method(), &path) else {

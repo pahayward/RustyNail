@@ -83,7 +83,12 @@ fn session_cookie(token: &str, max_age: i64) -> HeaderValue {
     .unwrap()
 }
 
-pub async fn create_session(db: &PgPool, user_id: i64, ip: &str, ua: &str) -> anyhow::Result<(String, String)> {
+pub async fn create_session(
+    db: &PgPool,
+    user_id: i64,
+    ip: &str,
+    ua: &str,
+) -> anyhow::Result<(String, String)> {
     let token = crypto::random_token();
     let csrf = crypto::random_token();
     sqlx::query(
@@ -110,7 +115,9 @@ fn user_json(id: i64, username: &str, role: &str, totp: bool) -> Value {
 /// When no user exists, makes sure a setup token exists and returns it (new
 /// tokens only; an existing one cannot be read back).
 pub async fn ensure_setup_token(db: &PgPool) -> anyhow::Result<Option<String>> {
-    let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(db).await?;
+    let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(db)
+        .await?;
     if users > 0 {
         sqlx::query("DELETE FROM setup_token").execute(db).await?;
         return Ok(None);
@@ -127,7 +134,9 @@ pub async fn ensure_setup_token(db: &PgPool) -> anyhow::Result<Option<String>> {
 }
 
 pub async fn setup_status(State(st): State<AppState>) -> ApiResult<Json<Value>> {
-    let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(&st.db).await?;
+    let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(&st.db)
+        .await?;
     Ok(Json(json!({"needed": users == 0})))
 }
 
@@ -146,18 +155,25 @@ pub async fn setup(
 ) -> ApiResult<Json<Value>> {
     let ip = addr.ip().to_string();
     if !st.login_limiter.check(addr.ip()) {
-        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too many attempts; wait and retry"));
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many attempts; wait and retry",
+        ));
     }
     super::users::check_username(&r.username)?;
     crypto::check_password_strength(&r.password).map_err(|e| ApiError::bad(e.to_string()))?;
     let hash = crypto::hash_password(&r.password)?;
     let mut tx = st.db.begin().await?;
     // Lock the token row so two requests cannot both create an admin.
-    let stored: Option<String> = sqlx::query_scalar("SELECT token_hash FROM setup_token WHERE id = 1 FOR UPDATE")
-        .fetch_optional(&mut *tx)
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT token_hash FROM setup_token WHERE id = 1 FOR UPDATE")
+            .fetch_optional(&mut *tx)
+            .await?;
+    let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(&mut *tx)
         .await?;
-    let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(&mut *tx).await?;
-    let valid = users == 0 && stored.is_some_and(|h| crypto::eq_ct(&h, &sha256_hex(r.token.trim().as_bytes())));
+    let valid =
+        users == 0 && stored.is_some_and(|h| crypto::eq_ct(&h, &sha256_hex(r.token.trim().as_bytes())));
     if !valid {
         drop(tx);
         audit(
@@ -173,7 +189,10 @@ pub async fn setup(
             json!({}),
         )
         .await;
-        return Err(ApiError::new(StatusCode::FORBIDDEN, "invalid or used setup token"));
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "invalid or used setup token",
+        ));
     }
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO users (username, password_hash, role) VALUES ($1, $2, 'admin') RETURNING id",
@@ -189,8 +208,18 @@ pub async fn setup(
         username: Some(r.username.clone()),
         ip: Some(ip),
     };
-    audit(&st.db, &actor, "setup.first_admin", Some(format!("user:{id}")), true, json!({})).await;
-    Ok(Json(json!({"created": user_json(id, &r.username, "admin", false)})))
+    audit(
+        &st.db,
+        &actor,
+        "setup.first_admin",
+        Some(format!("user:{id}")),
+        true,
+        json!({}),
+    )
+    .await;
+    Ok(Json(
+        json!({"created": user_json(id, &r.username, "admin", false)}),
+    ))
 }
 
 // ---------------------------------------------------------------- sign-in
@@ -204,7 +233,17 @@ pub struct LoginReq {
     totp: Option<String>,
 }
 
-type LoginRow = (i64, String, String, bool, Option<Vec<u8>>, bool, i64, i32, Option<DateTime<Utc>>);
+type LoginRow = (
+    i64,
+    String,
+    String,
+    bool,
+    Option<Vec<u8>>,
+    bool,
+    i64,
+    i32,
+    Option<DateTime<Utc>>,
+);
 
 pub async fn login(
     State(st): State<AppState>,
@@ -219,8 +258,19 @@ pub async fn login(
         ip: Some(ip.clone()),
     };
     if !st.login_limiter.check(addr.ip()) {
-        audit(&st.db, &actor, "login", None, false, json!({"reason": "rate limited"})).await;
-        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too many attempts; wait and retry"));
+        audit(
+            &st.db,
+            &actor,
+            "login",
+            None,
+            false,
+            json!({"reason": "rate limited"}),
+        )
+        .await;
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many attempts; wait and retry",
+        ));
     }
     let row: Option<LoginRow> = sqlx::query_as(
         "SELECT id, password_hash, role, disabled, totp_sealed, totp_enabled, totp_last_step, failed_logins, locked_until
@@ -232,7 +282,15 @@ pub async fn login(
     let fail = |reason: &'static str| ApiError::new(StatusCode::UNAUTHORIZED, reason);
     let Some((id, phash, role, disabled, totp_sealed, totp_enabled, last_step, _failed, locked)) = row else {
         crypto::verify_password(&r.password, crypto::dummy_hash());
-        audit(&st.db, &actor, "login", None, false, json!({"reason": "unknown user"})).await;
+        audit(
+            &st.db,
+            &actor,
+            "login",
+            None,
+            false,
+            json!({"reason": "unknown user"}),
+        )
+        .await;
         return Err(fail("wrong username or password"));
     };
     let actor = Actor {
@@ -316,7 +374,8 @@ pub async fn logout(State(st): State<AppState>, Extension(u): Extension<AuthUser
         .await?;
     audit(&st.db, &u.actor(), "logout", None, true, json!({})).await;
     let mut res = Json(json!({"ok": true})).into_response();
-    res.headers_mut().insert(header::SET_COOKIE, session_cookie("", 0));
+    res.headers_mut()
+        .insert(header::SET_COOKIE, session_cookie("", 0));
     Ok(res)
 }
 
@@ -349,7 +408,15 @@ pub async fn change_password(
         .fetch_one(&st.db)
         .await?;
     if !crypto::verify_password(&r.current, &phash) {
-        audit(&st.db, &u.actor(), "user.password", Some(format!("user:{}", u.id)), false, json!({})).await;
+        audit(
+            &st.db,
+            &u.actor(),
+            "user.password",
+            Some(format!("user:{}", u.id)),
+            false,
+            json!({}),
+        )
+        .await;
         return Err(ApiError::new(StatusCode::FORBIDDEN, "current password is wrong"));
     }
     crypto::check_password_strength(&r.new).map_err(|e| ApiError::bad(e.to_string()))?;
@@ -365,18 +432,32 @@ pub async fn change_password(
         .bind(&u.token_hash)
         .execute(&st.db)
         .await?;
-    audit(&st.db, &u.actor(), "user.password", Some(format!("user:{}", u.id)), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "user.password",
+        Some(format!("user:{}", u.id)),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
 /// Starts TOTP enrolment: stores a new (not yet enabled) secret and returns it.
-pub async fn totp_begin(State(st): State<AppState>, Extension(u): Extension<AuthUser>) -> ApiResult<Json<Value>> {
+pub async fn totp_begin(
+    State(st): State<AppState>,
+    Extension(u): Extension<AuthUser>,
+) -> ApiResult<Json<Value>> {
     let enabled: bool = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = $1")
         .bind(u.id)
         .fetch_one(&st.db)
         .await?;
     if enabled {
-        return Err(ApiError::new(StatusCode::CONFLICT, "two-factor is already enabled"));
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "two-factor is already enabled",
+        ));
     }
     let secret = crypto::new_totp_secret();
     sqlx::query("UPDATE users SET totp_sealed = $2 WHERE id = $1")
@@ -420,7 +501,15 @@ pub async fn totp_enable(
         .bind(step as i64)
         .execute(&st.db)
         .await?;
-    audit(&st.db, &u.actor(), "user.totp_enable", Some(format!("user:{}", u.id)), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "user.totp_enable",
+        Some(format!("user:{}", u.id)),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -429,25 +518,45 @@ pub async fn totp_disable(
     Extension(u): Extension<AuthUser>,
     Json(r): Json<TotpReq>,
 ) -> ApiResult<Json<Value>> {
-    let (phash, sealed, enabled, last): (String, Option<Vec<u8>>, bool, i64) =
-        sqlx::query_as("SELECT password_hash, totp_sealed, totp_enabled, totp_last_step FROM users WHERE id = $1")
-            .bind(u.id)
-            .fetch_one(&st.db)
-            .await?;
+    let (phash, sealed, enabled, last): (String, Option<Vec<u8>>, bool, i64) = sqlx::query_as(
+        "SELECT password_hash, totp_sealed, totp_enabled, totp_last_step FROM users WHERE id = $1",
+    )
+    .bind(u.id)
+    .fetch_one(&st.db)
+    .await?;
     let (Some(sealed), true) = (sealed, enabled) else {
         return Err(ApiError::bad("two-factor is not enabled"));
     };
-    let pw_ok = r.password.as_deref().is_some_and(|p| crypto::verify_password(p, &phash));
+    let pw_ok = r
+        .password
+        .as_deref()
+        .is_some_and(|p| crypto::verify_password(p, &phash));
     let secret = st.sealer.open(&sealed)?;
     let code_ok = crypto::totp_verify(&secret, &r.code, now_unix(), last as u64).is_some();
     if !pw_ok || !code_ok {
-        audit(&st.db, &u.actor(), "user.totp_disable", Some(format!("user:{}", u.id)), false, json!({})).await;
+        audit(
+            &st.db,
+            &u.actor(),
+            "user.totp_disable",
+            Some(format!("user:{}", u.id)),
+            false,
+            json!({}),
+        )
+        .await;
         return Err(ApiError::new(StatusCode::FORBIDDEN, "password or code is wrong"));
     }
     sqlx::query("UPDATE users SET totp_enabled = FALSE, totp_sealed = NULL WHERE id = $1")
         .bind(u.id)
         .execute(&st.db)
         .await?;
-    audit(&st.db, &u.actor(), "user.totp_disable", Some(format!("user:{}", u.id)), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "user.totp_disable",
+        Some(format!("user:{}", u.id)),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }

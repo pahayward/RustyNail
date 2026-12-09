@@ -8,7 +8,9 @@ use axum::{
     http::StatusCode,
 };
 use chrono::{DateTime, Utc};
-use rustynail_common::{ACTION_ALLOW, ACTION_DENY, ACTION_REJECT, PROTO_TCP, PROTO_UDP, ZONE_NODE, ZONE_UNKNOWN};
+use rustynail_common::{
+    ACTION_ALLOW, ACTION_DENY, ACTION_REJECT, PROTO_TCP, PROTO_UDP, ZONE_NODE, ZONE_UNKNOWN,
+};
 use rustynail_policy::{PacketMeta, Policy, addr16, compile, model::parse_proto, reference_eval};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -78,7 +80,9 @@ pub async fn create(
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     check_name(&r.name)?;
     let p = match &r.toml {
-        Some(t) => toml::from_str::<Policy>(t).map_err(|e| ApiError::bad(format!("TOML does not parse: {e}")))?,
+        Some(t) => {
+            toml::from_str::<Policy>(t).map_err(|e| ApiError::bad(format!("TOML does not parse: {e}")))?
+        }
         None => Policy::default(),
     };
     let id: i64 = sqlx::query_scalar(
@@ -89,7 +93,15 @@ pub async fn create(
     .bind(&u.username)
     .fetch_one(&st.db)
     .await?;
-    audit(&st.db, &u.actor(), "policy.create", Some(format!("policy:{id}")), true, json!({"name": r.name})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "policy.create",
+        Some(format!("policy:{id}")),
+        true,
+        json!({"name": r.name}),
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(json!({"id": id}))))
 }
 
@@ -135,7 +147,15 @@ pub async fn rename(
     if res.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    audit(&st.db, &u.actor(), "policy.rename", Some(format!("policy:{id}")), true, json!({"name": r.name})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "policy.rename",
+        Some(format!("policy:{id}")),
+        true,
+        json!({"name": r.name}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -145,11 +165,22 @@ pub async fn remove(
     Extension(u): Extension<AuthUser>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Value>> {
-    let res = sqlx::query("DELETE FROM policies WHERE id = $1").bind(id).execute(&st.db).await?;
+    let res = sqlx::query("DELETE FROM policies WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
     if res.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    audit(&st.db, &u.actor(), "policy.delete", Some(format!("policy:{id}")), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "policy.delete",
+        Some(format!("policy:{id}")),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -196,7 +227,9 @@ pub async fn save_draft(
         json!({"hash": p.hash(), "valid": errors.is_empty()}),
     )
     .await;
-    Ok(Json(json!({"valid": errors.is_empty(), "errors": errors, "draft_hash": p.hash()})))
+    Ok(Json(
+        json!({"valid": errors.is_empty(), "errors": errors, "draft_hash": p.hash()}),
+    ))
 }
 
 async fn latest_version(st: &AppState, policy_id: i64) -> ApiResult<Option<(i64, i32, String, String)>> {
@@ -228,7 +261,9 @@ pub async fn diff(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<
         .context_radius(3)
         .header(&from_label, "draft")
         .to_string();
-    Ok(Json(json!({"from": from_label, "changed": old != new, "diff": text})))
+    Ok(Json(
+        json!({"from": from_label, "changed": old != new, "diff": text}),
+    ))
 }
 
 #[derive(Deserialize, Default)]
@@ -270,7 +305,10 @@ pub async fn publish(
     .fetch_optional(&mut *tx)
     .await?;
     if last.as_ref().is_some_and(|(_, h)| *h == hash) {
-        return Err(ApiError::new(StatusCode::CONFLICT, "draft is identical to the latest version"));
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "draft is identical to the latest version",
+        ));
     }
     let number = last.map_or(1, |(n, _)| n + 1);
     let vid: i64 = sqlx::query_scalar(
@@ -360,12 +398,14 @@ pub async fn restore(
             .fetch_one(&st.db)
             .await?;
     let v: Value = serde_json::from_str(&body).map_err(anyhow::Error::from)?;
-    sqlx::query("UPDATE policies SET draft = $2, draft_updated_at = now(), draft_updated_by = $3 WHERE id = $1")
-        .bind(policy_id)
-        .bind(v)
-        .bind(&u.username)
-        .execute(&st.db)
-        .await?;
+    sqlx::query(
+        "UPDATE policies SET draft = $2, draft_updated_at = now(), draft_updated_by = $3 WHERE id = $1",
+    )
+    .bind(policy_id)
+    .bind(v)
+    .bind(&u.username)
+    .execute(&st.db)
+    .await?;
     audit(
         &st.db,
         &u.actor(),
@@ -423,7 +463,8 @@ pub async fn simulate(State(st): State<AppState>, Json(r): Json<SimReq>) -> ApiR
         }
         _ => return Err(ApiError::bad("give exactly one of policy_id or version_id")),
     };
-    p.validate().map_err(|e| ApiError::bad(format!("policy is not valid: {e:#}")))?;
+    p.validate()
+        .map_err(|e| ApiError::bad(format!("policy is not valid: {e:#}")))?;
     let c = compile(&p).map_err(|e| ApiError::bad(format!("policy does not compile: {e:#}")))?;
     let zone = |z: &Option<String>| -> ApiResult<u8> {
         Ok(match z.as_deref() {
@@ -435,9 +476,13 @@ pub async fn simulate(State(st): State<AppState>, Json(r): Json<SimReq>) -> ApiR
                 .ok_or_else(|| ApiError::bad(format!("unknown zone {n}")))?,
         })
     };
-    let proto = parse_proto(&r.proto).map_err(|e| ApiError::bad(e.to_string()))?.unwrap_or(0);
+    let proto = parse_proto(&r.proto)
+        .map_err(|e| ApiError::bad(e.to_string()))?
+        .unwrap_or(0);
     if r.src.is_ipv4() != r.dst.is_ipv4() {
-        return Err(ApiError::bad("source and destination must be the same IP version"));
+        return Err(ApiError::bad(
+            "source and destination must be the same IP version",
+        ));
     }
     let pkt = PacketMeta {
         src: addr16(r.src),

@@ -117,7 +117,15 @@ pub async fn on_hello(st: &AppState, node: Uuid, h: &Hello) -> Result<()> {
                 set_state(st, node, vid, &["sent", "applied"], "failed", &lr.unwrap().error).await?;
             }
             Some(ApplyStatus::RolledBack) if in_flight => {
-                set_state(st, node, vid, &["sent", "applied"], "rolled_back", &lr.unwrap().error).await?;
+                set_state(
+                    st,
+                    node,
+                    vid,
+                    &["sent", "applied"],
+                    "rolled_back",
+                    &lr.unwrap().error,
+                )
+                .await?;
             }
             _ if in_flight && h.active_hash != hash => {
                 // The update never arrived (or the node restarted before applying): send again.
@@ -143,7 +151,15 @@ pub async fn on_apply_result(st: &AppState, node: Uuid, r: &ApplyResult) -> Resu
             set_state(st, node, vid, &["pending", "sent", "applied"], "failed", &r.error).await?;
         }
         ApplyStatus::RolledBack => {
-            set_state(st, node, vid, &["pending", "sent", "applied"], "rolled_back", &r.error).await?;
+            set_state(
+                st,
+                node,
+                vid,
+                &["pending", "sent", "applied"],
+                "rolled_back",
+                &r.error,
+            )
+            .await?;
         }
         ApplyStatus::Unspecified => {}
     }
@@ -219,11 +235,20 @@ pub async fn on_stats(st: &AppState, node: Uuid, s: &StatsBatch) -> Result<()> {
 pub async fn on_events(st: &AppState, node: Uuid, b: &EventBatch) -> Result<()> {
     let now = Utc::now();
     let mut ts = Vec::new();
-    let (mut kind, mut reason, mut ifname, mut proto, mut src, mut dst) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut kind, mut reason, mut ifname, mut proto, mut src, mut dst) = (
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
     let (mut rule, mut sport, mut dport) = (Vec::new(), Vec::new(), Vec::new());
     for e in b.events.iter().take(5000) {
-        let (Ok(s), Ok(d)) = (e.src.parse::<std::net::IpAddr>(), e.dst.parse::<std::net::IpAddr>()) else {
+        let (Ok(s), Ok(d)) = (
+            e.src.parse::<std::net::IpAddr>(),
+            e.dst.parse::<std::net::IpAddr>(),
+        ) else {
             continue;
         };
         // Node clocks may be off; keep events inside the partitions that exist.

@@ -6,8 +6,8 @@ use std::{net::SocketAddr, pin::Pin, time::Duration};
 
 use anyhow::Result;
 use rustynail_proto::{
-    ConfirmRequest, ConfirmResponse, ConsoleMessage, EnrollRequest, EnrollResponse, NodeMessage, RenewRequest,
-    RenewResponse,
+    ConfirmRequest, ConfirmResponse, ConsoleMessage, EnrollRequest, EnrollResponse, NodeMessage,
+    RenewRequest, RenewResponse,
     enrollment_server::{Enrollment, EnrollmentServer},
     node_message,
     node_server::{Node, NodeServer},
@@ -77,13 +77,18 @@ impl Enrollment for EnrollSvc {
         let r = req.into_inner();
         let anon = Actor {
             ip: remote.map(|a| a.ip().to_string()),
-            username: Some(format!("enroll:{}", r.hostname.chars().take(64).collect::<String>())),
+            username: Some(format!(
+                "enroll:{}",
+                r.hostname.chars().take(64).collect::<String>()
+            )),
             ..Default::default()
         };
         let (secret, fp) =
             crypto::parse_join_token(&r.token).map_err(|e| Status::invalid_argument(e.to_string()))?;
         if fp != st.ca.fingerprint {
-            return Err(Status::invalid_argument("join token is for a different console CA"));
+            return Err(Status::invalid_argument(
+                "join token is for a different console CA",
+            ));
         }
         let mut tx = st.db.begin().await.map_err(internal)?;
         let tok: Option<(i64, Option<i64>)> = sqlx::query_as(
@@ -96,8 +101,18 @@ impl Enrollment for EnrollSvc {
         .map_err(internal)?;
         let Some((token_id, group_id)) = tok else {
             drop(tx);
-            audit(&st.db, &anon, "node.enroll", None, false, json!({"reason": "invalid, used or expired token"})).await;
-            return Err(Status::permission_denied("join token is invalid, used or expired"));
+            audit(
+                &st.db,
+                &anon,
+                "node.enroll",
+                None,
+                false,
+                json!({"reason": "invalid, used or expired token"}),
+            )
+            .await;
+            return Err(Status::permission_denied(
+                "join token is invalid, used or expired",
+            ));
         };
         let node = Uuid::new_v4();
         let issued = st
@@ -110,24 +125,29 @@ impl Enrollment for EnrollSvc {
         } else {
             hostname.clone()
         };
-        let not_after = chrono::DateTime::from_timestamp(issued.not_after.unix_timestamp(), 0).unwrap_or_default();
-        sqlx::query("INSERT INTO nodes (id, name, hostname, group_id, agent_version) VALUES ($1, $2, $3, $4, $5)")
-            .bind(node)
-            .bind(&name)
-            .bind(&hostname)
-            .bind(group_id)
-            .bind(r.agent_version.chars().take(64).collect::<String>())
-            .execute(&mut *tx)
-            .await
-            .map_err(internal)?;
-        sqlx::query("INSERT INTO node_certs (fingerprint, node_id, serial, not_after) VALUES ($1, $2, $3, $4)")
-            .bind(&issued.fingerprint)
-            .bind(node)
-            .bind(&issued.serial)
-            .bind(not_after)
-            .execute(&mut *tx)
-            .await
-            .map_err(internal)?;
+        let not_after =
+            chrono::DateTime::from_timestamp(issued.not_after.unix_timestamp(), 0).unwrap_or_default();
+        sqlx::query(
+            "INSERT INTO nodes (id, name, hostname, group_id, agent_version) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(node)
+        .bind(&name)
+        .bind(&hostname)
+        .bind(group_id)
+        .bind(r.agent_version.chars().take(64).collect::<String>())
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+        sqlx::query(
+            "INSERT INTO node_certs (fingerprint, node_id, serial, not_after) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(&issued.fingerprint)
+        .bind(node)
+        .bind(&issued.serial)
+        .bind(not_after)
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
         sqlx::query("UPDATE join_tokens SET used_at = now(), node_id = $2 WHERE id = $1")
             .bind(token_id)
             .bind(node)
@@ -230,12 +250,14 @@ impl Node for NodeSvc {
                     node_message::Msg::ApplyResult(a) => sync::on_apply_result(&st, node, a).await,
                     node_message::Msg::Stats(s) => sync::on_stats(&st, node, s).await,
                     node_message::Msg::Events(e) => sync::on_events(&st, node, e).await,
-                    node_message::Msg::Heartbeat(_) => sqlx::query("UPDATE nodes SET last_seen = now() WHERE id = $1")
-                        .bind(node)
-                        .execute(&st.db)
-                        .await
-                        .map(|_| ())
-                        .map_err(Into::into),
+                    node_message::Msg::Heartbeat(_) => {
+                        sqlx::query("UPDATE nodes SET last_seen = now() WHERE id = $1")
+                            .bind(node)
+                            .execute(&st.db)
+                            .await
+                            .map(|_| ())
+                            .map_err(Into::into)
+                    }
                 };
                 if let Err(e) = r {
                     log::error!("node {node}: handling report: {e:#}");
@@ -267,15 +289,18 @@ impl Node for NodeSvc {
             .ca
             .sign_node(&r.csr_pem, node)
             .map_err(|e| Status::invalid_argument(format!("{e:#}")))?;
-        let not_after = chrono::DateTime::from_timestamp(issued.not_after.unix_timestamp(), 0).unwrap_or_default();
-        sqlx::query("INSERT INTO node_certs (fingerprint, node_id, serial, not_after) VALUES ($1, $2, $3, $4)")
-            .bind(&issued.fingerprint)
-            .bind(node)
-            .bind(&issued.serial)
-            .bind(not_after)
-            .execute(&self.st.db)
-            .await
-            .map_err(internal)?;
+        let not_after =
+            chrono::DateTime::from_timestamp(issued.not_after.unix_timestamp(), 0).unwrap_or_default();
+        sqlx::query(
+            "INSERT INTO node_certs (fingerprint, node_id, serial, not_after) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(&issued.fingerprint)
+        .bind(node)
+        .bind(&issued.serial)
+        .bind(not_after)
+        .execute(&self.st.db)
+        .await
+        .map_err(internal)?;
         // Older certificates stop working a day later (a grace period in case
         // this response is lost and the node retries with its old one).
         sqlx::query(

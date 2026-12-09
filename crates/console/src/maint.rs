@@ -55,7 +55,9 @@ async fn drop_old_partitions(db: &PgPool, s: &db::Settings) -> Result<()> {
             };
             // A partition covers [day, day+1); drop it once all of it is past the cutoff.
             if day + Duration::days(1) <= cutoff {
-                sqlx::query(sqlx::AssertSqlSafe(format!("DROP TABLE IF EXISTS {part}"))).execute(db).await?;
+                sqlx::query(sqlx::AssertSqlSafe(format!("DROP TABLE IF EXISTS {part}")))
+                    .execute(db)
+                    .await?;
                 log::info!("dropped partition {part} (retention {keep} days)");
             }
         }

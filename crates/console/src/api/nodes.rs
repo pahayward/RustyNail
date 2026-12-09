@@ -152,7 +152,15 @@ pub async fn revoke(
         .execute(&st.db)
         .await?;
     st.hub.disconnect(id);
-    audit(&st.db, &u.actor(), "node.revoke", Some(format!("node:{id}")), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "node.revoke",
+        Some(format!("node:{id}")),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -162,11 +170,22 @@ pub async fn remove(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<Value>> {
     st.hub.disconnect(id);
-    let res = sqlx::query("DELETE FROM nodes WHERE id = $1").bind(id).execute(&st.db).await?;
+    let res = sqlx::query("DELETE FROM nodes WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
     if res.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    audit(&st.db, &u.actor(), "node.delete", Some(format!("node:{id}")), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "node.delete",
+        Some(format!("node:{id}")),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -207,7 +226,15 @@ pub async fn create_group(
         .bind(&r.name)
         .fetch_one(&st.db)
         .await?;
-    audit(&st.db, &u.actor(), "group.create", Some(format!("group:{id}")), true, json!({"name": r.name})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "group.create",
+        Some(format!("group:{id}")),
+        true,
+        json!({"name": r.name}),
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(json!({"id": id}))))
 }
 
@@ -226,7 +253,15 @@ pub async fn rename_group(
     if res.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    audit(&st.db, &u.actor(), "group.rename", Some(format!("group:{id}")), true, json!({"name": r.name})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "group.rename",
+        Some(format!("group:{id}")),
+        true,
+        json!({"name": r.name}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -235,11 +270,22 @@ pub async fn delete_group(
     Extension(u): Extension<AuthUser>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Value>> {
-    let res = sqlx::query("DELETE FROM node_groups WHERE id = $1").bind(id).execute(&st.db).await?;
+    let res = sqlx::query("DELETE FROM node_groups WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
     if res.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    audit(&st.db, &u.actor(), "group.delete", Some(format!("group:{id}")), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "group.delete",
+        Some(format!("group:{id}")),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -291,7 +337,12 @@ pub async fn create_token(
         return Err(ApiError::bad("description is too long"));
     }
     let secret = crypto::random_token();
-    let token = format!("{}.{}.{}", rustynail_proto::TOKEN_PREFIX, secret, st.ca.fingerprint);
+    let token = format!(
+        "{}.{}.{}",
+        rustynail_proto::TOKEN_PREFIX,
+        secret,
+        st.ca.fingerprint
+    );
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO join_tokens (token_hash, description, group_id, created_by, expires_at)
          VALUES ($1, $2, $3, $4, now() + make_interval(hours => $5)) RETURNING id",
@@ -321,10 +372,21 @@ pub async fn delete_token(
     Extension(u): Extension<AuthUser>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Value>> {
-    let res = sqlx::query("DELETE FROM join_tokens WHERE id = $1").bind(id).execute(&st.db).await?;
+    let res = sqlx::query("DELETE FROM join_tokens WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
     if res.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    audit(&st.db, &u.actor(), "join_token.delete", Some(format!("join_token:{id}")), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "join_token.delete",
+        Some(format!("join_token:{id}")),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }

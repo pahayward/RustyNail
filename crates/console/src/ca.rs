@@ -30,7 +30,8 @@ pub struct Issued {
 }
 
 pub fn pem_fingerprint(pem: &str) -> Result<String> {
-    let der = CertificateDer::from_pem_slice(pem.as_bytes()).map_err(|e| anyhow!("bad certificate PEM: {e}"))?;
+    let der =
+        CertificateDer::from_pem_slice(pem.as_bytes()).map_err(|e| anyhow!("bad certificate PEM: {e}"))?;
     Ok(sha256_hex(&der))
 }
 
@@ -69,11 +70,13 @@ impl Ca {
         params.serial_number = Some(serial().0);
         let cert = params.self_signed(&key)?;
         let cert_pem = cert.pem();
-        let inserted = sqlx::query("INSERT INTO ca (id, cert_pem, key_sealed) VALUES (1, $1, $2) ON CONFLICT DO NOTHING")
-            .bind(&cert_pem)
-            .bind(sealer.seal(key.serialize_pem().as_bytes()))
-            .execute(db)
-            .await?;
+        let inserted = sqlx::query(
+            "INSERT INTO ca (id, cert_pem, key_sealed) VALUES (1, $1, $2) ON CONFLICT DO NOTHING",
+        )
+        .bind(&cert_pem)
+        .bind(sealer.seal(key.serialize_pem().as_bytes()))
+        .execute(db)
+        .await?;
         if inserted.rows_affected() == 0 {
             // Another console instance won the race.
             return Box::pin(Ca::load_or_create(db, sealer)).await;
@@ -120,7 +123,8 @@ impl Ca {
         let key = KeyPair::generate()?;
         let mut p = CertificateParams::new(vec![rustynail_proto::SERVER_NAME.to_string()])?;
         p.distinguished_name = DistinguishedName::new();
-        p.distinguished_name.push(DnType::CommonName, rustynail_proto::SERVER_NAME);
+        p.distinguished_name
+            .push(DnType::CommonName, rustynail_proto::SERVER_NAME);
         p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         p.key_usages = vec![KeyUsagePurpose::DigitalSignature];
         let now = OffsetDateTime::now_utc();
@@ -138,8 +142,10 @@ pub fn self_signed_https(names: &[String]) -> Result<(String, String)> {
     let key = KeyPair::generate()?;
     let mut p = CertificateParams::new(names.to_vec())?;
     p.distinguished_name = DistinguishedName::new();
-    p.distinguished_name
-        .push(DnType::CommonName, names.first().cloned().unwrap_or_else(|| "rustynail".into()));
+    p.distinguished_name.push(
+        DnType::CommonName,
+        names.first().cloned().unwrap_or_else(|| "rustynail".into()),
+    );
     let now = OffsetDateTime::now_utc();
     p.not_before = now - Duration::hours(1);
     p.not_after = now + Duration::days(825);

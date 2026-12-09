@@ -12,7 +12,10 @@ pub async fn connect(url: &str) -> Result<PgPool> {
     for _ in 0..60 {
         match PgPoolOptions::new().max_connections(16).connect(url).await {
             Ok(p) => {
-                sqlx::migrate!("./migrations").run(&p).await.context("running migrations")?;
+                sqlx::migrate!("./migrations")
+                    .run(&p)
+                    .await
+                    .context("running migrations")?;
                 return Ok(p);
             }
             Err(e) => {
@@ -86,9 +89,19 @@ impl Settings {
             Ok(())
         };
         ok(self.retention_metrics_1m_days, 1, 60, "retention_metrics_1m_days")?;
-        ok(self.retention_metrics_1h_days, 1, 3650, "retention_metrics_1h_days")?;
+        ok(
+            self.retention_metrics_1h_days,
+            1,
+            3650,
+            "retention_metrics_1h_days",
+        )?;
         ok(self.retention_events_days, 1, 365, "retention_events_days")?;
-        ok(self.default_confirm_timeout_secs, 10, 3600, "default_confirm_timeout_secs")?;
+        ok(
+            self.default_confirm_timeout_secs,
+            10,
+            3600,
+            "default_confirm_timeout_secs",
+        )?;
         ok(self.flow_alert_percent, 1, 100, "flow_alert_percent")?;
         Ok(())
     }

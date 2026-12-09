@@ -119,7 +119,9 @@ pub fn totp_uri(secret: &[u8], username: &str) -> String {
     let enc = |s: &str| -> String {
         s.bytes()
             .map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    (b as char).to_string()
+                }
                 _ => format!("%{b:02X}"),
             })
             .collect()
@@ -166,7 +168,10 @@ pub fn parse_join_token(token: &str) -> Result<(String, String)> {
         bail!("malformed join token");
     };
     ensure!(p == rustynail_proto::TOKEN_PREFIX, "unknown join token version");
-    ensure!(f.len() == 64 && f.bytes().all(|b| b.is_ascii_hexdigit()), "malformed join token");
+    ensure!(
+        f.len() == 64 && f.bytes().all(|b| b.is_ascii_hexdigit()),
+        "malformed join token"
+    );
     Ok((s.to_string(), f.to_ascii_lowercase()))
 }
 

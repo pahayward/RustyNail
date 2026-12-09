@@ -275,15 +275,24 @@ pub async fn events(State(st): State<AppState>, Query(q): Query<EventQ>) -> ApiR
 /// deployments that failed or rolled back, nodes enforcing something else.
 pub async fn alerts(State(st): State<AppState>) -> ApiResult<Json<Value>> {
     let s = db::settings(&st.db).await?;
-    let rows: Vec<super::nodes::NodeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{} WHERE NOT n.revoked", super::nodes::NODE_SELECT)))
-        .fetch_all(&st.db)
-        .await?;
+    let rows: Vec<super::nodes::NodeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{} WHERE NOT n.revoked",
+        super::nodes::NODE_SELECT
+    )))
+    .fetch_all(&st.db)
+    .await?;
     let mut out = Vec::new();
     for n in rows.into_iter().map(|n| super::nodes::finish(&st, n)) {
         if !n.online {
             out.push(json!({"node_id": n.id, "node": n.name, "kind": "offline", "since": n.last_seen}));
         }
-        let pct = |used: i32, cap: i32| if cap > 0 { used as i64 * 100 / cap as i64 } else { 0 };
+        let pct = |used: i32, cap: i32| {
+            if cap > 0 {
+                used as i64 * 100 / cap as i64
+            } else {
+                0
+            }
+        };
         let est = pct(n.flows_established, n.capacity_established);
         let half = pct(n.flows_half_open, n.capacity_half_open);
         if est >= s.flow_alert_percent as i64 || half >= s.flow_alert_percent as i64 {
@@ -291,13 +300,17 @@ pub async fn alerts(State(st): State<AppState>) -> ApiResult<Json<Value>> {
                 "established_percent": est, "half_open_percent": half}));
         }
         if n.deploy_state == "failed" || n.deploy_state == "rolled_back" {
-            out.push(json!({"node_id": n.id, "node": n.name, "kind": format!("deploy_{}", n.deploy_state),
-                "error": n.deploy_error, "deployment_id": n.deployment_id}));
+            out.push(
+                json!({"node_id": n.id, "node": n.name, "kind": format!("deploy_{}", n.deploy_state),
+                "error": n.deploy_error, "deployment_id": n.deployment_id}),
+            );
         }
         if n.drift {
             out.push(json!({"node_id": n.id, "node": n.name, "kind": "drift", "active_hash": n.active_hash}));
         }
-        if n.cert_not_after.is_some_and(|t| t < Utc::now() + Duration::days(14)) {
+        if n.cert_not_after
+            .is_some_and(|t| t < Utc::now() + Duration::days(14))
+        {
             out.push(json!({"node_id": n.id, "node": n.name, "kind": "certificate_expiring", "not_after": n.cert_not_after}));
         }
     }
@@ -355,6 +368,14 @@ pub async fn put_settings(
 ) -> ApiResult<Json<Settings>> {
     s.validate().map_err(|e| ApiError::bad(e.to_string()))?;
     db::save_settings(&st.db, &s).await?;
-    db::audit(&st.db, &u.actor(), "settings.update", None, true, serde_json::to_value(&s).unwrap_or_default()).await;
+    db::audit(
+        &st.db,
+        &u.actor(),
+        "settings.update",
+        None,
+        true,
+        serde_json::to_value(&s).unwrap_or_default(),
+    )
+    .await;
     Ok(Json(s))
 }

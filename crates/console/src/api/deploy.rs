@@ -40,7 +40,9 @@ pub async fn create(
     Json(r): Json<CreateReq>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     let settings = db::settings(&st.db).await?;
-    let timeout = r.confirm_timeout_secs.unwrap_or(settings.default_confirm_timeout_secs);
+    let timeout = r
+        .confirm_timeout_secs
+        .unwrap_or(settings.default_confirm_timeout_secs);
     if !(5..=3600).contains(&timeout) {
         return Err(ApiError::bad("confirm_timeout_secs must be between 5 and 3600"));
     }
@@ -52,11 +54,15 @@ pub async fn create(
         return Err(ApiError::bad("no such policy version"));
     }
     let nodes: Vec<Uuid> = match (r.target.kind.as_str(), &r.target.id) {
-        ("all", None) => sqlx::query_scalar("SELECT id FROM nodes WHERE NOT revoked")
-            .fetch_all(&st.db)
-            .await?,
+        ("all", None) => {
+            sqlx::query_scalar("SELECT id FROM nodes WHERE NOT revoked")
+                .fetch_all(&st.db)
+                .await?
+        }
         ("group", Some(g)) => {
-            let g: i64 = g.parse().map_err(|_| ApiError::bad("group id must be a number"))?;
+            let g: i64 = g
+                .parse()
+                .map_err(|_| ApiError::bad("group id must be a number"))?;
             sqlx::query_scalar("SELECT id FROM nodes WHERE group_id = $1 AND NOT revoked")
                 .bind(g)
                 .fetch_all(&st.db)
@@ -69,7 +75,11 @@ pub async fn create(
                 .fetch_all(&st.db)
                 .await?
         }
-        _ => return Err(ApiError::bad("target must be {kind: all} or {kind: group|node, id}")),
+        _ => {
+            return Err(ApiError::bad(
+                "target must be {kind: all} or {kind: group|node, id}",
+            ));
+        }
     };
     if nodes.is_empty() {
         return Err(ApiError::bad("the target has no (unrevoked) nodes"));
@@ -138,9 +148,11 @@ const DEPLOY_SELECT: &str = "
 
 pub async fn list(State(st): State<AppState>) -> ApiResult<Json<Vec<DeploymentRow>>> {
     Ok(Json(
-        sqlx::query_as(sqlx::AssertSqlSafe(format!("{DEPLOY_SELECT} ORDER BY d.id DESC LIMIT 200")))
-            .fetch_all(&st.db)
-            .await?,
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{DEPLOY_SELECT} ORDER BY d.id DESC LIMIT 200"
+        )))
+        .fetch_all(&st.db)
+        .await?,
     ))
 }
 

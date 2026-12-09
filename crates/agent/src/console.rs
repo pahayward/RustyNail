@@ -32,7 +32,10 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint, Identity};
 
-use crate::{datapath::{self, Pins}, netinfo, write_atomic};
+use crate::{
+    datapath::{self, Pins},
+    netinfo, write_atomic,
+};
 
 /// Requests from the console thread to the daemon loop.
 pub enum Ctl {
@@ -304,7 +307,9 @@ async fn fetch_ca(addr: &str, fingerprint: &str) -> Result<String> {
             return Ok(pem_cert(c.as_ref()));
         }
     }
-    bail!("the console's CA does not match the fingerprint in the join token (wrong console, or interception)")
+    bail!(
+        "the console's CA does not match the fingerprint in the join token (wrong console, or interception)"
+    )
 }
 
 fn parse_token(token: &str) -> Result<String> {
@@ -378,7 +383,12 @@ struct Ctx {
 }
 
 /// Starts the console client if the node is enrolled or can enroll now.
-pub fn start(pins: &Pins, state_dir: &Path, addr: Option<String>, token: Option<String>) -> Result<Option<DaemonSide>> {
+pub fn start(
+    pins: &Pins,
+    state_dir: &Path,
+    addr: Option<String>,
+    token: Option<String>,
+) -> Result<Option<DaemonSide>> {
     let paths = Paths::new(state_dir);
     if !enrolled(state_dir) && (addr.is_none() || token.is_none()) {
         return Ok(None);
@@ -398,26 +408,28 @@ pub fn start(pins: &Pins, state_dir: &Path, addr: Option<String>, token: Option<
         stats_prev: Mutex::new((HashMap::new(), BTreeMap::new(), false)),
     });
     let sd = state_dir.to_path_buf();
-    std::thread::Builder::new().name("console".into()).spawn(move || {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .expect("tokio runtime");
-        rt.block_on(async move {
-            if !enrolled(&sd) {
-                let (a, t) = (addr.unwrap(), token.unwrap());
-                let mut wait = 2;
-                while let Err(e) = enroll(&sd, &a, &t).await {
-                    error!("enrolling with the console at {a}: {e:#}");
-                    tokio::time::sleep(Duration::from_secs(wait)).await;
-                    wait = (wait * 2).min(60);
+    std::thread::Builder::new()
+        .name("console".into())
+        .spawn(move || {
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(async move {
+                if !enrolled(&sd) {
+                    let (a, t) = (addr.unwrap(), token.unwrap());
+                    let mut wait = 2;
+                    while let Err(e) = enroll(&sd, &a, &t).await {
+                        error!("enrolling with the console at {a}: {e:#}");
+                        tokio::time::sleep(Duration::from_secs(wait)).await;
+                        wait = (wait * 2).min(60);
+                    }
                 }
-            }
-            tokio::spawn(policy_worker(ctx.clone(), up_rx));
-            session_loop(ctx).await;
-        });
-    })?;
+                tokio::spawn(policy_worker(ctx.clone(), up_rx));
+                session_loop(ctx).await;
+            });
+        })?;
     Ok(Some(DaemonSide {
         ctl: ctl_rx,
         events: ev_tx,
@@ -563,7 +575,9 @@ fn stats_batch(ctx: &Ctx) -> Result<Option<StatsBatch>> {
     let cfg = datapath::read_config(&ctx.pins)?;
     let now = datapath::now_ns();
     let flows = datapath::read_flows(&ctx.pins)?;
-    let live = flows.iter().filter(|f| !datapath::flow_expired(&cfg, &f.rec, now));
+    let live = flows
+        .iter()
+        .filter(|f| !datapath::flow_expired(&cfg, &f.rec, now));
     let (mut est, mut half) = (0u32, 0u32);
     for f in live {
         if f.established_tier { est += 1 } else { half += 1 }
@@ -580,7 +594,10 @@ fn stats_batch(ctx: &Ctx) -> Result<Option<StatsBatch>> {
         if prev.2 {
             let d = delta(v, prev.0.get(*n));
             if d > 0 {
-                counters.push(Counter { name: n.to_string(), value: d });
+                counters.push(Counter {
+                    name: n.to_string(),
+                    value: d,
+                });
             }
         }
         cur_named.insert(n.to_string(), v);
@@ -590,7 +607,10 @@ fn stats_batch(ctx: &Ctx) -> Result<Option<StatsBatch>> {
         for (id, v) in &rules {
             let d = delta(*v, prev.1.get(id));
             if d > 0 {
-                hits.push(RuleHits { rule_id: *id, hits: d });
+                hits.push(RuleHits {
+                    rule_id: *id,
+                    hits: d,
+                });
             }
         }
     }
@@ -658,9 +678,14 @@ fn event_batch(ctx: &Ctx) -> Option<EventBatch> {
 
 // ---------------------------------------------------------------- policy + commit-confirm
 
-async fn daemon(ctx: &Ctx, make: impl FnOnce(smpsc::Sender<Result<(), String>>) -> Ctl) -> Result<(), String> {
+async fn daemon(
+    ctx: &Ctx,
+    make: impl FnOnce(smpsc::Sender<Result<(), String>>) -> Ctl,
+) -> Result<(), String> {
     let (tx, rx) = smpsc::channel();
-    ctx.ctl.send(make(tx)).map_err(|_| "daemon loop is gone".to_string())?;
+    ctx.ctl
+        .send(make(tx))
+        .map_err(|_| "daemon loop is gone".to_string())?;
     tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(120)))
         .await
         .map_err(|e| e.to_string())?
@@ -729,7 +754,17 @@ async fn handle_update(ctx: &Ctx, u: PolicyUpdate) {
         )
     };
     if let Err(e) = save() {
-        report(ctx, result(ApplyStatus::Failed, format!("saving rollback point: {e:#}"), pv, &ph), true).await;
+        report(
+            ctx,
+            result(
+                ApplyStatus::Failed,
+                format!("saving rollback point: {e:#}"),
+                pv,
+                &ph,
+            ),
+            true,
+        )
+        .await;
         return;
     }
     let clear = || {
@@ -759,7 +794,12 @@ async fn handle_update(ctx: &Ctx, u: PolicyUpdate) {
         "applied policy version {}; confirming over a new connection (timeout {} s)",
         u.version_id, u.confirm_timeout_secs
     );
-    report(ctx, result(ApplyStatus::Applied, String::new(), u.version_id, &u.hash), false).await;
+    report(
+        ctx,
+        result(ApplyStatus::Applied, String::new(), u.version_id, &u.hash),
+        false,
+    )
+    .await;
 
     // Commit-confirm over a NEW connection, opened after the policy took effect.
     let deadline = Instant::now() + Duration::from_secs(u.confirm_timeout_secs.max(5) as u64);
@@ -781,7 +821,12 @@ async fn handle_update(ctx: &Ctx, u: PolicyUpdate) {
             Ok(Ok(r)) if r.ok => {
                 clear();
                 info!("policy version {} confirmed", u.version_id);
-                report(ctx, result(ApplyStatus::Confirmed, String::new(), u.version_id, &u.hash), true).await;
+                report(
+                    ctx,
+                    result(ApplyStatus::Confirmed, String::new(), u.version_id, &u.hash),
+                    true,
+                )
+                .await;
                 return;
             }
             Ok(Ok(r)) => break format!("console refused the confirmation: {}", r.reason),
@@ -816,7 +861,11 @@ async fn handle_update(ctx: &Ctx, u: PolicyUpdate) {
         }
         Err(e) => {
             error!("rollback failed: {e}");
-            (u.version_id, u.hash.clone(), format!("{reason}; rollback FAILED: {e}"))
+            (
+                u.version_id,
+                u.hash.clone(),
+                format!("{reason}; rollback FAILED: {e}"),
+            )
         }
     };
     clear();

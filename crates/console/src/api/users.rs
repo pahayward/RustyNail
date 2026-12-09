@@ -69,12 +69,14 @@ pub async fn create(
     check_role(&r.role)?;
     crypto::check_password_strength(&r.password).map_err(|e| ApiError::bad(e.to_string()))?;
     let h = crypto::hash_password(&r.password)?;
-    let id: i64 = sqlx::query_scalar("INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id")
-        .bind(&r.username)
-        .bind(h)
-        .bind(&r.role)
-        .fetch_one(&st.db)
-        .await?;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(&r.username)
+    .bind(h)
+    .bind(&r.role)
+    .fetch_one(&st.db)
+    .await?;
     audit(
         &st.db,
         &u.actor(),
@@ -99,19 +101,22 @@ pub struct UpdateReq {
 
 /// Refuses changes that would leave no enabled admin.
 async fn keep_an_admin(st: &AppState, id: i64, role: Option<&str>, disabled: Option<bool>) -> ApiResult<()> {
-    let n: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM users WHERE role = 'admin' AND NOT disabled AND id <> $1",
-    )
-    .bind(id)
-    .fetch_one(&st.db)
-    .await?;
-    let (cur_role, cur_dis): (String, bool) = sqlx::query_as("SELECT role, disabled FROM users WHERE id = $1")
-        .bind(id)
-        .fetch_one(&st.db)
-        .await?;
+    let n: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM users WHERE role = 'admin' AND NOT disabled AND id <> $1")
+            .bind(id)
+            .fetch_one(&st.db)
+            .await?;
+    let (cur_role, cur_dis): (String, bool) =
+        sqlx::query_as("SELECT role, disabled FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_one(&st.db)
+            .await?;
     let still_admin = role.unwrap_or(&cur_role) == "admin" && !disabled.unwrap_or(cur_dis);
     if n == 0 && !still_admin {
-        return Err(ApiError::new(StatusCode::CONFLICT, "there must be at least one enabled admin"));
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "there must be at least one enabled admin",
+        ));
     }
     Ok(())
 }
@@ -179,11 +184,22 @@ pub async fn remove(
         return Err(ApiError::new(StatusCode::CONFLICT, "you cannot delete yourself"));
     }
     keep_an_admin(&st, id, Some("readonly"), Some(true)).await?;
-    let res = sqlx::query("DELETE FROM users WHERE id = $1").bind(id).execute(&st.db).await?;
+    let res = sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
     if res.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    audit(&st.db, &u.actor(), "user.delete", Some(format!("user:{id}")), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "user.delete",
+        Some(format!("user:{id}")),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -199,6 +215,14 @@ pub async fn reset_totp(
     if res.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    audit(&st.db, &u.actor(), "user.reset_totp", Some(format!("user:{id}")), true, json!({})).await;
+    audit(
+        &st.db,
+        &u.actor(),
+        "user.reset_totp",
+        Some(format!("user:{id}")),
+        true,
+        json!({}),
+    )
+    .await;
     Ok(Json(json!({"ok": true})))
 }

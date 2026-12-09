@@ -63,7 +63,11 @@ impl Client {
         let headers = res.headers().clone();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        Resp { status, body, headers }
+        Resp {
+            status,
+            body,
+            headers,
+        }
     }
 
     async fn login(&self, user: &str, pw: &str, totp: Option<&str>) -> Result<Session, Resp> {
@@ -75,7 +79,13 @@ impl Client {
         if r.status != StatusCode::OK {
             return Err(r);
         }
-        let set = r.headers.get(header::SET_COOKIE).unwrap().to_str().unwrap().to_string();
+        let set = r
+            .headers
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
         assert!(set.contains("HttpOnly") && set.contains("Secure") && set.contains("SameSite=Strict"));
         Ok(Session {
             cookie: set.split(';').next().unwrap().to_string(),
@@ -135,26 +145,55 @@ async fn access_control_and_flows() {
     assert_eq!(c.call("GET", "/api/setup", None, None).await.body["needed"], true);
     let token = api::ensure_setup_token(&st.db).await.unwrap().unwrap();
     let bad = c
-        .call("POST", "/api/setup", None, Some(json!({"token": "nope", "username": "admin", "password": ADMIN_PW})))
+        .call(
+            "POST",
+            "/api/setup",
+            None,
+            Some(json!({"token": "nope", "username": "admin", "password": ADMIN_PW})),
+        )
         .await;
     assert_eq!(bad.status, StatusCode::FORBIDDEN);
     let r = c
-        .call("POST", "/api/setup", None, Some(json!({"token": token, "username": "admin", "password": ADMIN_PW})))
+        .call(
+            "POST",
+            "/api/setup",
+            None,
+            Some(json!({"token": token, "username": "admin", "password": ADMIN_PW})),
+        )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let again = c
-        .call("POST", "/api/setup", None, Some(json!({"token": token, "username": "admin2", "password": ADMIN_PW})))
+        .call(
+            "POST",
+            "/api/setup",
+            None,
+            Some(json!({"token": token, "username": "admin2", "password": ADMIN_PW})),
+        )
         .await;
     assert_eq!(again.status, StatusCode::FORBIDDEN, "setup token is one-time");
     assert!(api::ensure_setup_token(&st.db).await.unwrap().is_none());
 
-    let admin = c.login("admin", ADMIN_PW, None).await.map_err(|r| r.body).unwrap();
+    let admin = c
+        .login("admin", ADMIN_PW, None)
+        .await
+        .map_err(|r| r.body)
+        .unwrap();
     let r = c
-        .call("POST", "/api/users", Some(&admin), Some(json!({"username": "viewer", "password": RO_PW, "role": "readonly"})))
+        .call(
+            "POST",
+            "/api/users",
+            Some(&admin),
+            Some(json!({"username": "viewer", "password": RO_PW, "role": "readonly"})),
+        )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
     let short = c
-        .call("POST", "/api/users", Some(&admin), Some(json!({"username": "x", "password": "short", "role": "readonly"})))
+        .call(
+            "POST",
+            "/api/users",
+            Some(&admin),
+            Some(json!({"username": "x", "password": "short", "role": "readonly"})),
+        )
         .await;
     assert_eq!(short.status, StatusCode::BAD_REQUEST);
     let ro = c.login("viewer", RO_PW, None).await.map_err(|r| r.body).unwrap();
@@ -163,7 +202,11 @@ async fn access_control_and_flows() {
     for (m, p, a) in ROUTES {
         let changes = *m != "GET";
         if changes && !READONLY_WRITE_ROUTES.contains(p) {
-            assert_eq!(*a, Access::Admin, "{m} {p} changes something but is not Admin-only");
+            assert_eq!(
+                *a,
+                Access::Admin,
+                "{m} {p} changes something but is not Admin-only"
+            );
         }
     }
     for p in READONLY_WRITE_ROUTES {
@@ -206,7 +249,10 @@ async fn access_control_and_flows() {
         assert_ne!(r.status, StatusCode::METHOD_NOT_ALLOWED, "{m} {p}");
     }
     // Unlisted route: 404 from the fallback.
-    assert_eq!(c.call("GET", "/api/nope", Some(&admin), None).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        c.call("GET", "/api/nope", Some(&admin), None).await.status,
+        StatusCode::NOT_FOUND
+    );
     // Security headers.
     let r = c.call("GET", "/api/health", None, None).await;
     assert!(r.headers.get("content-security-policy").is_some());
@@ -223,15 +269,37 @@ async fn access_control_and_flows() {
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
     let pid = r.body["id"].as_i64().unwrap();
-    let d = c.call("GET", &format!("/api/policies/{pid}/diff"), Some(&ro), None).await;
-    assert!(d.body["diff"].as_str().unwrap().contains("+name = \"web\""), "{:?}", d.body);
+    let d = c
+        .call("GET", &format!("/api/policies/{pid}/diff"), Some(&ro), None)
+        .await;
+    assert!(
+        d.body["diff"].as_str().unwrap().contains("+name = \"web\""),
+        "{:?}",
+        d.body
+    );
     let r = c
-        .call("POST", &format!("/api/policies/{pid}/publish"), Some(&admin), Some(json!({"comment": "first"})))
+        .call(
+            "POST",
+            &format!("/api/policies/{pid}/publish"),
+            Some(&admin),
+            Some(json!({"comment": "first"})),
+        )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
     let vid = r.body["version_id"].as_i64().unwrap();
-    let dup = c.call("POST", &format!("/api/policies/{pid}/publish"), Some(&admin), Some(json!({}))).await;
-    assert_eq!(dup.status, StatusCode::CONFLICT, "unchanged draft is not published twice");
+    let dup = c
+        .call(
+            "POST",
+            &format!("/api/policies/{pid}/publish"),
+            Some(&admin),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(
+        dup.status,
+        StatusCode::CONFLICT,
+        "unchanged draft is not published twice"
+    );
     let bad = c
         .call(
             "PUT",
@@ -241,11 +309,20 @@ async fn access_control_and_flows() {
         )
         .await;
     assert_eq!(bad.body["valid"], false);
-    let r = c.call("POST", &format!("/api/policies/{pid}/publish"), Some(&admin), None).await;
-    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "invalid draft is not published");
-    let sim = |dport: u16| {
-        json!({"version_id": vid, "src": "10.1.1.1", "dst": "8.8.8.8", "proto": "tcp", "dport": dport, "in_zone": "lan"})
-    };
+    let r = c
+        .call(
+            "POST",
+            &format!("/api/policies/{pid}/publish"),
+            Some(&admin),
+            None,
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid draft is not published"
+    );
+    let sim = |dport: u16| json!({"version_id": vid, "src": "10.1.1.1", "dst": "8.8.8.8", "proto": "tcp", "dport": dport, "in_zone": "lan"});
     let r = c.call("POST", "/api/simulate", Some(&ro), Some(sim(443))).await;
     assert_eq!(r.body["action"], "allow", "{:?}", r.body);
     assert_eq!(r.body["rule_id"], 10);
@@ -266,11 +343,20 @@ async fn access_control_and_flows() {
         let r = c.call("GET", q, Some(&ro), None).await;
         assert_eq!(r.status, StatusCode::OK, "{q}: {:?}", r.body);
     }
-    let r = c.call("GET", "/api/events?addr=not-an-address", Some(&ro), None).await;
+    let r = c
+        .call("GET", "/api/events?addr=not-an-address", Some(&ro), None)
+        .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 
     // --- join token: shown once, carries the CA fingerprint
-    let r = c.call("POST", "/api/join-tokens", Some(&admin), Some(json!({"description": "t"}))).await;
+    let r = c
+        .call(
+            "POST",
+            "/api/join-tokens",
+            Some(&admin),
+            Some(json!({"description": "t"})),
+        )
+        .await;
     let t = r.body["token"].as_str().unwrap();
     assert!(t.ends_with(&st.ca.fingerprint));
     let list = c.call("GET", "/api/join-tokens", Some(&admin), None).await;
@@ -284,11 +370,28 @@ async fn access_control_and_flows() {
         .iter()
         .map(|e| e["action"].as_str().unwrap())
         .collect();
-    for a in ["setup.first_admin", "login", "user.create", "policy.create", "policy.publish", "join_token.create"] {
+    for a in [
+        "setup.first_admin",
+        "login",
+        "user.create",
+        "policy.create",
+        "policy.publish",
+        "join_token.create",
+    ] {
         assert!(actions.contains(&a), "audit log lacks {a}: {actions:?}");
     }
-    assert!(sqlx::query("UPDATE audit_log SET action = 'x'").execute(&st.db).await.is_err());
-    assert!(sqlx::query("DELETE FROM audit_log").execute(&st.db).await.is_err());
+    assert!(
+        sqlx::query("UPDATE audit_log SET action = 'x'")
+            .execute(&st.db)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query("DELETE FROM audit_log")
+            .execute(&st.db)
+            .await
+            .is_err()
+    );
 
     // --- TOTP: enrol, then sign-in needs the code, codes are single-use
     let r = c.call("POST", "/api/me/totp", Some(&ro), Some(json!({}))).await;
@@ -297,25 +400,43 @@ async fn access_control_and_flows() {
         .unwrap();
     let now = chrono::Utc::now().timestamp() as u64;
     let code = format!("{:06}", crypto::totp_code(&secret, now / 30));
-    let r = c.call("POST", "/api/me/totp/enable", Some(&ro), Some(json!({"code": code}))).await;
+    let r = c
+        .call(
+            "POST",
+            "/api/me/totp/enable",
+            Some(&ro),
+            Some(json!({"code": code})),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let r = c.login("viewer", RO_PW, None).await.err().unwrap();
     assert_eq!(r.body["totp_required"], true);
-    assert!(c.login("viewer", RO_PW, Some(&code)).await.is_err(), "replayed code refused");
+    assert!(
+        c.login("viewer", RO_PW, Some(&code)).await.is_err(),
+        "replayed code refused"
+    );
     let next = format!("{:06}", crypto::totp_code(&secret, now / 30 + 1));
     assert!(c.login("viewer", RO_PW, Some(&next)).await.is_ok());
 
     // --- lockout after repeated failures
     for _ in 0..5 {
-        assert_eq!(c.login("admin", "wrong", None).await.err().unwrap().status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            c.login("admin", "wrong", None).await.err().unwrap().status,
+            StatusCode::UNAUTHORIZED
+        );
     }
     let r = c.login("admin", ADMIN_PW, None).await.err().unwrap();
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "locked after 5 failures");
 
     // --- logout ends the session
-    let r = c.call("POST", "/api/auth/logout", Some(&ro), Some(json!({}))).await;
+    let r = c
+        .call("POST", "/api/auth/logout", Some(&ro), Some(json!({})))
+        .await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(c.call("GET", "/api/auth/me", Some(&ro), None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        c.call("GET", "/api/auth/me", Some(&ro), None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 #[tokio::test]
@@ -329,10 +450,11 @@ async fn partitions_and_rollups() {
         .await
         .unwrap();
     crate::maint::run_once(&st.db).await.unwrap();
-    let v: i64 = sqlx::query_scalar("SELECT value FROM metrics_1h WHERE node_id = $1 AND name = 'rx_packets'")
-        .bind(node)
-        .fetch_one(&st.db)
-        .await
-        .unwrap();
+    let v: i64 =
+        sqlx::query_scalar("SELECT value FROM metrics_1h WHERE node_id = $1 AND name = 'rx_packets'")
+            .bind(node)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
     assert_eq!(v, 5);
 }

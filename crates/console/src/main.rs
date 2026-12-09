@@ -54,7 +54,11 @@ struct ServeArgs {
     #[arg(long, env = "RUSTYNAIL_GRPC_ADDR", default_value = "0.0.0.0:8444")]
     grpc_addr: SocketAddr,
     /// Keeps the self-signed HTTPS certificate and the setup token file.
-    #[arg(long, env = "RUSTYNAIL_DATA_DIR", default_value = "/var/lib/rustynail-console")]
+    #[arg(
+        long,
+        env = "RUSTYNAIL_DATA_DIR",
+        default_value = "/var/lib/rustynail-console"
+    )]
     data_dir: PathBuf,
     /// Your HTTPS certificate chain (PEM); without it a self-signed one is made.
     #[arg(long, env = "RUSTYNAIL_TLS_CERT", requires = "tls_key")]
@@ -62,14 +66,22 @@ struct ServeArgs {
     #[arg(long, env = "RUSTYNAIL_TLS_KEY", requires = "tls_cert")]
     tls_key: Option<PathBuf>,
     /// Names for the self-signed HTTPS certificate (comma-separated).
-    #[arg(long, env = "RUSTYNAIL_HTTPS_NAMES", default_value = "localhost", value_delimiter = ',')]
+    #[arg(
+        long,
+        env = "RUSTYNAIL_HTTPS_NAMES",
+        default_value = "localhost",
+        value_delimiter = ','
+    )]
     https_names: Vec<String>,
 }
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let cli = Cli::parse();
-    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("runtime");
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
     if let Err(e) = rt.block_on(real_main(cli)) {
         log::error!("{e:#}");
         std::process::exit(1);
@@ -145,7 +157,10 @@ async fn serve(db: sqlx::PgPool, sealer: crypto::Sealer, a: ServeArgs) -> Result
                 let (cp, kp) = ca::self_signed_https(&a.https_names)?;
                 write_private(&k, kp.as_bytes())?;
                 std::fs::write(&c, cp.as_bytes())?;
-                log::warn!("created a self-signed HTTPS certificate for {:?}; replace it with your own", a.https_names);
+                log::warn!(
+                    "created a self-signed HTTPS certificate for {:?}; replace it with your own",
+                    a.https_names
+                );
             }
             (std::fs::read(c)?, std::fs::read(k)?)
         }
@@ -162,7 +177,9 @@ async fn serve(db: sqlx::PgPool, sealer: crypto::Sealer, a: ServeArgs) -> Result
     tokio::spawn(maint::run(db.clone()));
     let grpc = tokio::spawn(grpc::serve(st.clone(), a.grpc_addr));
 
-    let tls = RustlsConfig::from_pem(cert, key).await.context("loading the HTTPS certificate")?;
+    let tls = RustlsConfig::from_pem(cert, key)
+        .await
+        .context("loading the HTTPS certificate")?;
     let app = api::router(st.clone());
     let handle = axum_server::Handle::new();
     let h2 = handle.clone();

@@ -15,11 +15,11 @@ steps:
     rustup default stable
   displayName: Install Rust
 
-- task: Cache@2
-  inputs:
-    key: 'cargo | "$(Agent.OS)" | Cargo.lock'
-    path: $(Build.SourcesDirectory)/target
-  displayName: Cache target dir
+#- task: Cache@2
+#  inputs:
+#    key: 'cargo | "$(Agent.OS)" | Cargo.lock'
+#    path: $(Build.SourcesDirectory)/target
+#  displayName: Cache target dir
 
 - script: cargo fmt --all -- --check
   displayName: Format check

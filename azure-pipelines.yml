@@ -32,8 +32,12 @@ steps:
   displayName: Format check
 
 - script: |
+    set -e
     rustup toolchain install nightly-2026-10-23 --profile minimal -c rust-src
-    cargo install bpf-linker --locked
+    curl -LsSf -o bpf-linker.tar.zst https://github.com/aya-rs/bpf-linker/releases/latest/download/bpf-linker-x86_64-unknown-linux-musl.tar.zst
+    mkdir -p "$HOME/.local/bin"
+    tar -xpf bpf-linker.tar.zst -C "$HOME/.local/bin"
+    bpf-linker --version
   displayName: Install eBPF toolchain
 
 - script: cargo clippy --all-targets --all-features -- -D warnings

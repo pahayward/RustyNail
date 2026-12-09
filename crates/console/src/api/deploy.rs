@@ -156,6 +156,9 @@ pub async fn list(State(st): State<AppState>) -> ApiResult<Json<Vec<DeploymentRo
     ))
 }
 
+/// (id, name, deployment_id, deploy_state, deploy_error, deploy_updated_at)
+type NodeDeployRow = (Uuid, String, Option<i64>, String, String, Option<DateTime<Utc>>);
+
 /// The deployment and, per node, how far it got. A node that has since been
 /// given a newer deployment shows "superseded".
 pub async fn get_one(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
@@ -163,7 +166,7 @@ pub async fn get_one(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResu
         .bind(id)
         .fetch_one(&st.db)
         .await?;
-    let rows: Vec<(Uuid, String, Option<i64>, String, String, Option<DateTime<Utc>>)> = sqlx::query_as(
+    let rows: Vec<NodeDeployRow> = sqlx::query_as(
         "SELECT id, name, deployment_id, deploy_state, deploy_error, deploy_updated_at FROM nodes WHERE id = ANY($1)",
     )
     .bind(&d.node_ids)

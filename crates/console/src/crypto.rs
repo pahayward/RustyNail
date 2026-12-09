@@ -151,12 +151,9 @@ pub fn totp_verify(secret: &[u8], code: &str, now_unix: u64, last_step: u64) -> 
     }
     let want: u32 = code.parse().ok()?;
     let now = now_unix / TOTP_STEP;
-    for step in [now.saturating_sub(1), now, now + 1] {
-        if step > last_step && totp_code(secret, step) == want {
-            return Some(step);
-        }
-    }
-    None
+    [now.saturating_sub(1), now, now + 1]
+        .into_iter()
+        .find(|&step| step > last_step && totp_code(secret, step) == want)
 }
 
 // ---------------------------------------------------------------- join tokens

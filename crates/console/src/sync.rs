@@ -16,9 +16,20 @@ use uuid::Uuid;
 
 use crate::state::AppState;
 
+/// (desired_version_id, deploy_state, active_hash, confirm_timeout_secs, body, hash, revoked)
+type DesiredRow = (
+    Option<i64>,
+    String,
+    String,
+    i32,
+    Option<String>,
+    Option<String>,
+    bool,
+);
+
 /// Sends the desired policy if the node is online and has not had it yet.
 pub async fn push_desired(st: &AppState, node: Uuid) -> Result<()> {
-    let row: Option<(Option<i64>, String, String, i32, Option<String>, Option<String>, bool)> = sqlx::query_as(
+    let row: Option<DesiredRow> = sqlx::query_as(
         "SELECT n.desired_version_id, n.deploy_state, n.active_hash, n.confirm_timeout_secs, v.body, v.hash, n.revoked
            FROM nodes n LEFT JOIN policy_versions v ON v.id = n.desired_version_id WHERE n.id = $1",
     )

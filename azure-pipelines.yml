@@ -9,10 +9,19 @@ pr:
 pool:
   vmImage: ubuntu-latest
 
+variables:
+  # Keep in step with crates/agent/build.rs (EBPF_TOOLCHAIN) and README.md.
+  EBPF_TOOLCHAIN: nightly-2026-10-23
+  BPF_LINKER_VERSION: v0.13.0
+  BPF_LINKER_SHA256: 0e9b2b30f68898177f1cb6f0ecbfa909a82479473a49a0ef66529fd088e3e410
+
 steps:
 - script: |
-    rustup toolchain install stable --profile minimal -c clippy,rustfmt
-    rustup default stable
+    set -eu
+    # The pinned toolchain from rust-toolchain.toml, plus the nightly the eBPF crate builds with.
+    tc=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+    rustup toolchain install "$tc" --profile minimal -c clippy,rustfmt
+    rustup toolchain install "$(EBPF_TOOLCHAIN)" --profile minimal -c rust-src
   displayName: Install Rust
 
 # Some exciting news about your environment 
@@ -22,6 +31,26 @@ steps:
     df -h .
   displayName: Agent info
 
+- script: |
+    set -eu
+    mkdir -p "$HOME/.local/bin"
+    curl -sSfLo /tmp/bpf-linker.tar.zst \
+      "https://github.com/aya-rs/bpf-linker/releases/download/$(BPF_LINKER_VERSION)/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
+    echo "$(BPF_LINKER_SHA256)  /tmp/bpf-linker.tar.zst" | sha256sum -c -
+    tar --zstd -xf /tmp/bpf-linker.tar.zst -C "$HOME/.local/bin" bpf-linker
+    echo "##vso[task.prependpath]$HOME/.local/bin"
+  displayName: Install bpf-linker
+
+- task: UseNode@1
+  inputs:
+    version: 24.x
+  displayName: Install Node
+
+# The console embeds web/dist, which is not committed.
+- script: npm ci && npm run build
+  workingDirectory: web
+  displayName: Build web UI
+
 #- task: Cache@2
 #  inputs:
 #    key: 'cargo | "$(Agent.OS)" | Cargo.lock'
@@ -30,15 +59,6 @@ steps:
 
 - script: cargo fmt --all -- --check
   displayName: Format check
-
-- script: |
-    set -e
-    rustup toolchain install nightly-2026-10-23 --profile minimal -c rust-src
-    curl -LsSf -o bpf-linker.tar.zst https://github.com/aya-rs/bpf-linker/releases/latest/download/bpf-linker-x86_64-unknown-linux-musl.tar.zst
-    mkdir -p "$HOME/.local/bin"
-    tar -xpf bpf-linker.tar.zst -C "$HOME/.local/bin"
-    bpf-linker --version
-  displayName: Install eBPF toolchain
 
 - script: cargo clippy --all-targets --all-features -- -D warnings
   displayName: Clippy

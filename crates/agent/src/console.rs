@@ -370,6 +370,9 @@ pub async fn enroll(state_dir: &Path, addr: &str, token: &str) -> Result<String>
 
 // ---------------------------------------------------------------- client thread
 
+/// Last stats sent: counters by name, rule hits by id, and whether there was a previous read.
+type StatsPrev = (HashMap<String, u64>, BTreeMap<u32, u64>, bool);
+
 struct Ctx {
     paths: Paths,
     pins: Pins,
@@ -379,7 +382,7 @@ struct Ctx {
     /// Sender for the current session, if connected.
     outbox: Mutex<Option<mpsc::Sender<NodeMessage>>>,
     updates: mpsc::Sender<PolicyUpdate>,
-    stats_prev: Mutex<(HashMap<String, u64>, BTreeMap<u32, u64>, bool)>,
+    stats_prev: Mutex<StatsPrev>,
 }
 
 /// Starts the console client if the node is enrolled or can enroll now.

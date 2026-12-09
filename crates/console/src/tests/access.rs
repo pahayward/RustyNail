@@ -70,6 +70,8 @@ impl Client {
         }
     }
 
+    // Test helper: the whole response is the useful error.
+    #[allow(clippy::result_large_err)]
     async fn login(&self, user: &str, pw: &str, totp: Option<&str>) -> Result<Session, Resp> {
         let mut body = json!({"username": user, "password": pw});
         if let Some(t) = totp {

@@ -1,0 +1,34 @@
+trigger:
+  branches:
+    include: [ main ]
+
+pr:
+  branches:
+    include: [ main ]
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+- script: |
+    rustup toolchain install stable --profile minimal -c clippy,rustfmt
+    rustup default stable
+  displayName: Install Rust
+
+- task: Cache@2
+  inputs:
+    key: 'cargo | "$(Agent.OS)" | Cargo.lock'
+    path: $(Build.SourcesDirectory)/target
+  displayName: Cache target dir
+
+- script: cargo fmt --all -- --check
+  displayName: Format check
+
+- script: cargo clippy --all-targets --all-features -- -D warnings
+  displayName: Clippy
+
+- script: cargo build --release --locked
+  displayName: Build
+
+- script: cargo test --release --locked
+  displayName: Test

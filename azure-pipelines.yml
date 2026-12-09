@@ -15,6 +15,13 @@ steps:
     rustup default stable
   displayName: Install Rust
 
+# Some exciting news about your environment 
+- script: |
+    cat /etc/os-release
+    which cargo rustup clang docker pwsh
+    df -h .
+  displayName: Agent info
+
 #- task: Cache@2
 #  inputs:
 #    key: 'cargo | "$(Agent.OS)" | Cargo.lock'
@@ -23,6 +30,11 @@ steps:
 
 - script: cargo fmt --all -- --check
   displayName: Format check
+
+- script: |
+    rustup toolchain install nightly-2026-10-23 --profile minimal -c rust-src
+    cargo install bpf-linker --locked
+  displayName: Install eBPF toolchain
 
 - script: cargo clippy --all-targets --all-features -- -D warnings
   displayName: Clippy
